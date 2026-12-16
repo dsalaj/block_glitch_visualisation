@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Block glitch visualisation</title>
+<style>
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: grid;
+    place-items: center;
+    background: #010407;
+    color: #cfe6ec;
+    font: 1rem/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  main { width: min(38rem, 88%); padding: 3rem 0; }
+  main::before {
+    content: "";
+    display: block;
+    height: 3rem;
+    background: repeating-linear-gradient(90deg, #87e6ef 0 2px, transparent 2px 4px);
+    mask-image: linear-gradient(90deg, #fff 12%, transparent 12% 14%, #fff5 14% 38%,
+      transparent 38% 49%, #fff 49% 55%, #fff3 55% 85%, transparent 85% 87%, #fff9 87%);
+  }
+  h1 { font-size: clamp(1.6rem, 5vw, 2.5rem); line-height: 1.2; margin: 2rem 0; }
+  a {
+    display: block;
+    padding: 1.25rem .5rem;
+    border-top: 1px solid #243f49;
+    color: #87e6ef;
+    text-decoration: none;
+    font-size: 1.15rem;
+  }
+  a:hover, a:focus-visible { background: #0a1b23; color: white; }
+  strong::after { content: " \2192"; }
+  span { display: block; margin-top: .3rem; color: #9ab5bf; font-size: .9rem; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Block glitch visualisation</h1>
+  <a href="storm.html">
+    <strong>Storm</strong>
+    <span>Trigger lightning and adjust the intensity, density and chaos of the storm.</span>
+  </a>
+  <a href="chapter_title.html">
+    <strong>Chapter title generator</strong>
+    <span>Turn a list of chapter titles into animated cards for recording.</span>
+  </a>
+</main>
+</body>
+</html>

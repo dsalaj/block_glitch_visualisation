@@ -1,0 +1,1306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chapter Title Generator · DIY CYBERPUNK</title>
+<style>
+  :root {
+    --ink: #cfe6ec;
+    --ink-dim: #6d8a93;
+    --rule: rgba(140, 190, 205, 0.18);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: #000; overflow: hidden; }
+  body { font-family: var(--mono); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  /* 16:9 stage, letterboxed in pure black. JS sets the CSS size. */
+  #stage { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); display: block; background: #010407; }
+
+  body.playing, body.playing * { cursor: none !important; }
+
+  #panel {
+    position: fixed; top: 14px; right: 14px; width: 312px; max-height: calc(100vh - 28px); overflow-y: auto;
+    padding: 16px 16px 14px; font-size: 10px; letter-spacing: .08em;
+    background: rgba(3, 10, 14, 0.86); border: 1px solid var(--rule);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    transition: opacity .25s, transform .25s;
+    scrollbar-width: thin; scrollbar-color: rgba(140,190,205,.3) transparent;
+  }
+  body.hide-ui #panel { opacity: 0; transform: translateX(8px); pointer-events: none; }
+
+  #panel h3 { font-size: 9px; letter-spacing: .24em; color: var(--ink-dim); font-weight: 500; margin: 16px 0 10px; display: flex; gap: 8px; align-items: center; }
+  #panel h3::after { content: ""; flex: 1; height: 1px; background: var(--rule); }
+  #panel h3:first-child { margin-top: 0; }
+  #panel h3.title { color: var(--ink); letter-spacing: .28em; font-weight: 600; }
+
+  .lbl { display: flex; justify-content: space-between; color: var(--ink-dim); font-size: 9px; letter-spacing: .16em; margin-bottom: 6px; }
+  .lbl em { font-style: normal; letter-spacing: .04em; opacity: .8; }
+
+  textarea, input[type=text], select {
+    width: 100%; font: inherit; font-size: 11px; letter-spacing: .03em; color: var(--ink);
+    background: rgba(0, 0, 0, .45); border: 1px solid var(--rule); padding: 7px 8px; outline: none; border-radius: 0;
+  }
+  textarea { resize: vertical; line-height: 1.55; min-height: 84px; white-space: pre; overflow-x: auto; }
+  textarea:focus, input[type=text]:focus, select:focus { border-color: rgba(160, 215, 230, .55); }
+  select { -webkit-appearance: none; appearance: none; cursor: pointer; padding-right: 20px;
+    background-image: linear-gradient(45deg, transparent 50%, var(--ink-dim) 50%), linear-gradient(135deg, var(--ink-dim) 50%, transparent 50%);
+    background-position: calc(100% - 11px) 50%, calc(100% - 7px) 50%; background-size: 4px 4px; background-repeat: no-repeat; }
+  select option { background: #061116; }
+
+  .nav { display: grid; grid-template-columns: 26px 1fr 26px; gap: 6px; margin: 8px 0 12px; align-items: stretch; }
+  .nav button { font: inherit; color: var(--ink); background: transparent; border: 1px solid var(--rule); cursor: pointer; }
+  .nav button:hover { border-color: rgba(160, 215, 230, .5); }
+  #cur { border: 1px solid var(--rule); padding: 6px 8px; line-height: 1.5; min-height: 40px; overflow: hidden; }
+  #cur .k { color: var(--ink-dim); font-size: 9px; letter-spacing: .2em; }
+  #cur .t { font-weight: 600; letter-spacing: .1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #cur .s { color: var(--ink-dim); font-size: 9px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .field { margin-bottom: 10px; }
+  .btns { display: grid; grid-template-columns: 1fr 1fr 38px; gap: 6px; margin-top: 12px; }
+  .btns button {
+    font: inherit; font-size: 10px; letter-spacing: .26em; padding: 9px 0; cursor: pointer;
+    color: var(--ink); background: transparent; border: 1px solid var(--rule);
+  }
+  .btns button.primary { color: #e9fbff; background: rgba(60, 150, 190, .14); border-color: rgba(160, 215, 230, .5); }
+  .btns button:hover { background: rgba(80, 180, 220, .2); }
+
+  .row { display: grid; grid-template-columns: 70px 1fr 38px; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .row label { color: var(--ink-dim); font-size: 9px; letter-spacing: .16em; }
+  .row output { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; background: transparent; }
+  input[type=range]::-webkit-slider-runnable-track { height: 1px; background: rgba(140, 190, 205, .35); }
+  input[type=range]::-moz-range-track { height: 1px; background: rgba(140, 190, 205, .35); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 12px; margin-top: -6px; background: #bfeaf2; box-shadow: 0 0 6px #3aa0d0; border: 0; }
+  input[type=range]::-moz-range-thumb { width: 6px; height: 12px; background: #bfeaf2; border: 0; border-radius: 0; }
+
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 8px; margin-bottom: 10px; }
+  .grid2 .lbl { margin-bottom: 4px; }
+
+  .toggles { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 4px; }
+  .chip { font: inherit; font-size: 9px; letter-spacing: .16em; color: var(--ink-dim); padding: 6px 8px; background: transparent; border: 1px solid var(--rule); cursor: pointer; }
+  .chip.on { color: var(--ink); border-color: rgba(160, 215, 230, .5); background: rgba(60, 150, 190, .08); }
+
+  .keys { margin-top: 14px; color: var(--ink-dim); font-size: 9px; line-height: 1.8; letter-spacing: .05em; }
+  .keys kbd { font: inherit; color: var(--ink); }
+  .keys p + p { margin-top: 8px; }
+</style>
+</head>
+<body>
+<canvas id="stage"></canvas>
+
+<div id="panel">
+  <h3 class="title">CHAPTER TITLE · GEN</h3>
+
+  <div class="lbl"><span>TITLES</span><em>one per line · "|" = subtitle</em></div>
+  <textarea id="titles" rows="5" spellcheck="false"></textarea>
+  <div class="nav">
+    <button id="prev" title="Previous (←)">◀</button>
+    <div id="cur"></div>
+    <button id="next" title="Next (→)">▶</button>
+  </div>
+
+  <div class="field">
+    <div class="lbl"><span>CORNER TAG</span></div>
+    <input type="text" id="tag" spellcheck="false">
+  </div>
+
+  <div class="btns">
+    <button id="play" class="primary">▶ PLAY</button>
+    <button id="stop">■ STOP</button>
+    <button id="fs" title="Fullscreen (F)">⛶</button>
+  </div>
+
+  <h3>TIMING</h3>
+  <div class="row"><label for="hold">HOLD</label><input id="hold" type="range" min="1" max="20" step="0.5"><output id="o_hold"></output></div>
+  <div class="row"><label for="speed">SPEED</label><input id="speed" type="range" min="0.5" max="2" step="0.05"><output id="o_speed"></output></div>
+  <div class="row"><label for="preroll">PRE-ROLL</label><input id="preroll" type="range" min="0" max="5" step="0.25"><output id="o_preroll"></output></div>
+
+  <h3>LOOK</h3>
+  <div class="row"><label for="glitch">GLITCH</label><input id="glitch" type="range" min="0" max="1" step="0.01"><output id="o_glitch"></output></div>
+  <div class="row"><label for="ambient">AMBIENT</label><input id="ambient" type="range" min="0" max="1" step="0.01"><output id="o_ambient"></output></div>
+  <div class="row"><label for="size">SIZE</label><input id="size" type="range" min="0.5" max="1.6" step="0.01"><output id="o_size"></output></div>
+
+  <div class="grid2">
+    <div><div class="lbl"><span>FONT</span></div>
+      <select id="font">
+        <option value="din">DIN CONDENSED</option>
+        <option value="avenir">AVENIR CONDENSED</option>
+        <option value="helv">HELVETICA HEAVY</option>
+        <option value="futura">FUTURA</option>
+        <option value="impact">IMPACT</option>
+        <option value="mono">MONO</option>
+      </select></div>
+    <div><div class="lbl"><span>PALETTE</span></div>
+      <select id="palette">
+        <option value="teal">STORM TEAL</option>
+        <option value="ice">ICE</option>
+        <option value="amber">AMBER</option>
+        <option value="magenta">MAGENTA</option>
+        <option value="acid">ACID</option>
+        <option value="alert">ALERT RED</option>
+      </select></div>
+    <div><div class="lbl"><span>ALIGN</span></div>
+      <select id="align">
+        <option value="center">CENTER</option>
+        <option value="left">LEFT</option>
+      </select></div>
+    <div><div class="lbl"><span>OUTRO</span></div>
+      <select id="outro">
+        <option value="crt">CRT OFF</option>
+        <option value="glitch">GLITCH OUT</option>
+        <option value="fade">FADE</option>
+        <option value="none">HOLD (ESC ENDS)</option>
+      </select></div>
+    <div><div class="lbl"><span>RENDER</span></div>
+      <select id="res">
+        <option value="1080">1920×1080</option>
+        <option value="1440">2560×1440</option>
+        <option value="2160">3840×2160</option>
+        <option value="native">WINDOW</option>
+      </select></div>
+  </div>
+
+  <div class="toggles">
+    <button class="chip" data-k="caps">CAPS</button>
+    <button class="chip" data-k="stripes">STRIPES</button>
+    <button class="chip" data-k="glow">GLOW</button>
+    <button class="chip" data-k="scan">SCANLINES</button>
+    <button class="chip" data-k="hud">HUD</button>
+    <button class="chip" data-k="bignum">BIG NUMBER</button>
+    <button class="chip" data-k="loop">LOOP</button>
+  </div>
+
+  <div class="keys">
+    <p><kbd>ENTER</kbd> play &nbsp; <kbd>ESC</kbd> stop &nbsp; <kbd>← →</kbd> title &nbsp; <kbd>H</kbd> panel &nbsp; <kbd>F</kbd> fullscreen</p>
+    <p>OBS: capture this window, press <kbd>F</kbd>, then <kbd>ENTER</kbd>. The panel and cursor hide while playing; after the outro the screen stays black.</p>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ------------------------------------------------------------------ *
+ *  Utilities
+ * ------------------------------------------------------------------ */
+const $ = id => document.getElementById(id);
+const rand  = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
+const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+const lerp  = (a, b, t) => a + (b - a) * t;
+const ease  = t => 1 - Math.pow(1 - clamp(t), 3);
+const pad2  = n => String(n).padStart(2, '0');
+function hash(a, b) {
+  let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+const MONO = 'ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace';
+const GLYPHS = 'ABCDEFGHJKLMNPQRSTUVWXYZ0123456789#%&@$/\\<>=+*?!▮▯';
+const randGlyph = () => GLYPHS[(Math.random() * GLYPHS.length) | 0];
+
+/* ------------------------------------------------------------------ *
+ *  Settings (persisted)
+ * ------------------------------------------------------------------ */
+const DEF = {
+  titles: 'Chapter 1: Laser Modules\nChapter 2: Driver Board | constant current, PWM, TTL\nChapter 3: First Burn',
+  idx: 0, tag: 'DIY CYBERPUNK',
+  hold: 4, speed: 1, preroll: 0.5,
+  glitch: 0.6, ambient: 0.5, size: 1,
+  font: 'din', palette: 'teal', align: 'center', outro: 'crt', res: '1080',
+  caps: true, stripes: true, glow: true, scan: true, hud: true, bignum: true, loop: false,
+};
+const KEY = 'diycyberpunk.chapterTitle.v1';
+let cfg = { ...DEF };
+try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) {}
+const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} };
+
+/* ------------------------------------------------------------------ *
+ *  Title parsing: "Chapter 1: Laser Modules | optional subtitle"
+ * ------------------------------------------------------------------ */
+function parseLine(line) {
+  const parts = line.split('|');
+  const main = parts[0].trim(), sub = parts.slice(1).join('|').trim();
+  let kicker = '', title = main, num = '';
+  const m = main.match(/^((?:chapter|chap|ch|part|pt|episode|ep|section|sec|act|step|module|stage|level|phase|mission)\.?)\s*([0-9]+|[ivxlcdm]+\b|[a-z]\b)?\s*[:\-–—.\/|]\s*(.+)$/i);
+  if (m) {
+    num = m[2] || '';
+    if (/^\d+$/.test(num)) num = num.padStart(2, '0');
+    kicker = (m[1] + (num ? ' ' + num : '')).trim();
+    title = m[3].trim();
+  } else if (main.includes(':')) {
+    const i = main.indexOf(':');
+    kicker = main.slice(0, i).trim();
+    title = main.slice(i + 1).trim();
+    const nm = kicker.match(/(\d+)\s*$/);
+    if (nm) { num = nm[1].padStart(2, '0'); kicker = kicker.replace(/\d+\s*$/, num); }
+  }
+  if (!title) { title = kicker; kicker = ''; }
+  return { kicker, title, sub, num };
+}
+let entries = [];
+function parseAll() {
+  entries = cfg.titles.split('\n').map(s => s.trim()).filter(Boolean).map(parseLine);
+  if (!entries.length) entries = [{ kicker: '', title: 'UNTITLED', sub: '', num: '' }];
+  cfg.idx = Math.max(0, Math.min(entries.length - 1, cfg.idx | 0));
+}
+
+/* ------------------------------------------------------------------ *
+ *  Palettes → colour LUT (same ramp idea as storm.html)
+ * ------------------------------------------------------------------ */
+const PALETTES = {
+  teal:    { glow: [50, 120, 215], stops: [[0, [3, 10, 14]], [.2, [20, 66, 80]], [.4, [50, 124, 140]], [.6, [86, 164, 178]], [.8, [148, 210, 220]], [1, [208, 241, 246]], [1.15, [238, 252, 255]], [1.2, [255, 255, 255]]] },
+  ice:     { glow: [70, 130, 230], stops: [[0, [3, 6, 12]], [.2, [24, 46, 86]], [.4, [56, 98, 160]], [.6, [104, 150, 210]], [.8, [170, 202, 240]], [1, [222, 236, 255]], [1.15, [242, 248, 255]], [1.2, [255, 255, 255]]] },
+  amber:   { glow: [220, 110, 30],  stops: [[0, [6, 5, 4]], [.2, [70, 38, 8]], [.4, [140, 80, 18]], [.6, [200, 128, 40]], [.8, [240, 186, 100]], [1, [255, 228, 170]], [1.15, [255, 246, 225]], [1.2, [255, 255, 255]]] },
+  magenta: { glow: [170, 50, 220],  stops: [[0, [7, 3, 10]], [.2, [64, 14, 70]], [.4, [130, 30, 130]], [.6, [200, 60, 180]], [.8, [240, 130, 220]], [1, [255, 200, 245]], [1.15, [255, 238, 252]], [1.2, [255, 255, 255]]] },
+  acid:    { glow: [60, 200, 80],   stops: [[0, [3, 8, 4]], [.2, [22, 70, 30]], [.4, [50, 140, 60]], [.6, [100, 200, 90]], [.8, [170, 240, 150]], [1, [220, 255, 210]], [1.15, [245, 255, 240]], [1.2, [255, 255, 255]]] },
+  alert:   { glow: [220, 40, 40],   stops: [[0, [8, 3, 3]], [.2, [80, 10, 12]], [.4, [160, 24, 28]], [.6, [220, 60, 55]], [.8, [250, 140, 120]], [1, [255, 210, 200]], [1.15, [255, 240, 236]], [1.2, [255, 255, 255]]] },
+};
+const LUT_N = 97, LUT_SCALE = 80;
+let LUT = [], BG = 'rgb(1,4,7)', BG_RGB = [1, 4, 7], GLOW_TINT = 'rgb(50,120,215)';
+function buildLUT() {
+  const pal = PALETTES[cfg.palette] || PALETTES.teal, ST = pal.stops;
+  LUT = [];
+  for (let i = 0; i < LUT_N; i++) {
+    const v = i / LUT_SCALE;
+    let k = 0;
+    while (k < ST.length - 2 && v > ST[k + 1][0]) k++;
+    const [v0, c0] = ST[k], [v1, c1] = ST[k + 1];
+    const t = clamp((v - v0) / (v1 - v0));
+    LUT.push(`rgb(${c0.map((c, j) => Math.round(lerp(c, c1[j], t))).join(',')})`);
+  }
+  BG_RGB = ST[0][1].map(c => Math.max(0, Math.round(c * 0.35)));
+  BG = `rgb(${BG_RGB.join(',')})`;
+  GLOW_TINT = `rgb(${pal.glow.join(',')})`;
+}
+const lutIdx = v => { const i = Math.round(v * LUT_SCALE); return i < 0 ? 0 : i >= LUT_N ? LUT_N - 1 : i; };
+const col = v => LUT[lutIdx(v)];
+
+/* Rect buckets keyed by colour: one fill() per colour per frame. */
+const buckets = Array.from({ length: LUT_N }, () => []);
+const push = (ci, x, y, w, h) => { const b = buckets[ci]; b.push(x, y, w, h); };
+function flush(g) {
+  for (let i = 1; i < LUT_N; i++) {
+    const b = buckets[i];
+    if (!b.length) continue;
+    g.fillStyle = LUT[i];
+    g.beginPath();
+    for (let j = 0; j < b.length; j += 4) g.rect(b[j], b[j + 1], b[j + 2], b[j + 3]);
+    g.fill();
+    b.length = 0;
+  }
+  buckets[0].length = 0;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Canvases
+ * ------------------------------------------------------------------ */
+const cv = $('stage');
+const ctx = cv.getContext('2d', { alpha: false });
+const mk = (w = 1, h = 1, alpha = true) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return { c, g: c.getContext('2d', { alpha }) }; };
+const SC = mk(1, 1, false), sc = SC.c, sctx = SC.g;      // scene with phosphor persistence
+const OV = mk(), ov = OV.c, octx = OV.g;                  // scanlines + vignette (multiply)
+const glowLv = [2, 4, 8, 16, 32].map(f => ({ f, ...mk(1, 1, false) }));
+const mctx = mk().g;                                      // text measuring
+const hasLS = 'letterSpacing' in ctx;
+
+let PW = 0, PH = 0, u = 1, U = 1, FX0 = 0, FX1 = 0;
+const S = {};
+
+function resize() {
+  const ar = 16 / 9;
+  let cw = innerWidth, ch = innerWidth / ar;
+  if (ch > innerHeight) { ch = innerHeight; cw = ch * ar; }
+  cv.style.width = Math.round(cw) + 'px';
+  cv.style.height = Math.round(ch) + 'px';
+  const R = { '1080': [1920, 1080], '1440': [2560, 1440], '2160': [3840, 2160] }[cfg.res];
+  let w, h;
+  if (R) [w, h] = R;
+  else { const d = Math.min(devicePixelRatio || 1, 2); w = Math.round(cw * d); h = Math.round(ch * d); }
+  if (w !== PW || h !== PH) {
+    PW = w; PH = h;
+    cv.width = sc.width = ov.width = PW;
+    cv.height = sc.height = ov.height = PH;
+    for (const l of glowLv) { l.c.width = Math.max(1, Math.ceil(PW / l.f)); l.c.height = Math.max(1, Math.ceil(PH / l.f)); }
+    sctx.fillStyle = BG; sctx.fillRect(0, 0, PW, PH);
+  }
+  u = PH / 1080;
+  U = PH * 0.6;
+  FX0 = Math.round(70 * u); FX1 = PW - FX0;
+  S.pitch  = Math.max(2, Math.round(4 * u));
+  S.line   = Math.max(1, Math.round(S.pitch * 0.62));
+  S.tLine  = Math.max(1, Math.round(S.pitch * 0.74));      // text stripes are a bit fatter (readability)
+  S.tPitch = Math.max(2, Math.round(4 * u));
+  S.tW     = Math.max(1, Math.round(2.4 * u));
+  S.tH     = Math.max(2, Math.round(5 * u));
+  S.rowGap = Math.round(16 * u);
+  buildOverlay();
+  buildBands();
+  layout();
+}
+
+function buildOverlay() {
+  octx.globalCompositeOperation = 'source-over';
+  octx.fillStyle = '#fff';
+  octx.fillRect(0, 0, PW, PH);
+  if (cfg.scan) {
+    const p = Math.max(3, Math.round(3 * u)), lh = Math.max(1, Math.round(u));
+    octx.fillStyle = 'rgba(0,0,0,0.17)';
+    for (let y = p - lh; y < PH; y += p) octx.fillRect(0, y, PW, lh);
+  }
+  const g = octx.createRadialGradient(PW / 2, PH * 0.47, PH * 0.35, PW / 2, PH * 0.47, PW * 0.62);
+  g.addColorStop(0, 'rgba(0,0,0,0)');
+  g.addColorStop(1, 'rgba(0,0,0,0.6)');
+  octx.fillStyle = g;
+  octx.fillRect(0, 0, PW, PH);
+}
+
+/* ------------------------------------------------------------------ *
+ *  Text runs: per-character layout so every glyph can scramble on its own
+ * ------------------------------------------------------------------ */
+const FONTS = {
+  din:    { fam: "'DIN Condensed', 'Bahnschrift Condensed', 'Bahnschrift', 'Arial Narrow', sans-serif", w: '700', track: 0.07, scale: 1.2 },
+  avenir: { fam: "'Avenir Next Condensed', 'Arial Narrow', sans-serif", w: '700', track: 0.05, scale: 1.0 },
+  helv:   { fam: "'Helvetica Neue', Helvetica, Arial, sans-serif", w: '800', track: 0.02, scale: 0.82 },
+  futura: { fam: "Futura, 'Century Gothic', sans-serif", w: '700', track: 0.06, scale: 0.8 },
+  impact: { fam: "Impact, Haettenschweiler, 'Arial Black', sans-serif", w: '400', track: 0.04, scale: 0.95 },
+  mono:   { fam: MONO, w: '700', track: 0.0, scale: 0.78 },
+};
+
+function makeRun(text, fam, weight, size, track) {
+  const font = `${weight} ${size}px ${fam}`;
+  mctx.font = font;
+  const chars = [...text], n = chars.length, sp = track * size;
+  const cx = [], cw = [];
+  let x = 0;
+  chars.forEach((ch, i) => { const w = mctx.measureText(ch).width; cx.push(x); cw.push(w); x += w + (i < n - 1 ? sp : 0); });
+  const mh = mctx.measureText('H'), mt = mctx.measureText(text || 'H');
+  return {
+    text, chars, n, cx, cw, W: x, font, size,
+    capH: mh.actualBoundingBoxAscent,
+    asc: Math.max(mh.actualBoundingBoxAscent, mt.actualBoundingBoxAscent),
+    desc: Math.max(0, mt.actualBoundingBoxDescent),
+    disp: chars.slice(), swap: new Float64Array(n), idleUn: new Float64Array(n),
+  };
+}
+function scr(run, i) {
+  if (T >= run.swap[i]) { run.disp[i] = randGlyph(); run.swap[i] = T + rand(0.035, 0.075); }
+  return run.disp[i];
+}
+
+/* Title element: run + its own canvas (stripes, segment masking, slicing). */
+const TI = { run: null, c: null, g: null, c2: null, g2: null, strip: null, sg: null, seed: 1, tex: 0 };
+function buildTitleEl(run, x, baseline) {
+  const pad = Math.ceil(run.size * 0.2);
+  const W = Math.ceil(run.W) + pad * 2;
+  const H = Math.ceil(run.asc + Math.max(run.desc, run.size * 0.08)) + pad * 2;
+  if (!TI.c) { Object.assign(TI, (({ c, g }) => ({ c, g }))(mk()), { c2: mk().c }); TI.g2 = TI.c2.getContext('2d'); const s = mk(); TI.strip = s.c; TI.sg = s.g; }
+  TI.c.width = TI.c2.width = TI.strip.width = W;
+  TI.c.height = TI.c2.height = H;
+  TI.strip.height = 1;
+  Object.assign(TI, { run, W, H, pad, X: Math.round(x - pad), Y: Math.round(baseline - run.asc - pad) });
+  TI.base = baseline - TI.Y;
+  TI.seed = (Math.random() * 1e6) | 0;
+  buildStrip();
+}
+function buildStrip() {
+  const W = TI.W, id = TI.sg.createImageData(W, 1), d = id.data;
+  for (let px = 0; px < W; px++) {
+    const gx = TI.X + px, ph = ((gx % S.pitch) + S.pitch) % S.pitch;
+    let a = 255;
+    if (ph < S.tLine) {
+      const r = hash(TI.seed * 31 + TI.tex, Math.floor(gx / S.pitch));
+      a = r < 0.05 ? 150 : Math.round((1 - r) * 60);
+    }
+    d[px * 4 + 3] = a;
+  }
+  TI.sg.putImageData(id, 0, 0);
+}
+
+/* ------------------------------------------------------------------ *
+ *  Layout (all in device px; designed on a 1080-high grid, u = PH/1080)
+ * ------------------------------------------------------------------ */
+const L = {};
+function layout() {
+  const e = entries[cfg.idx];
+  const up = s => cfg.caps ? s.toUpperCase() : s;
+  const F = FONTS[cfg.font] || FONTS.din;
+  const left = cfg.align === 'left';
+  const marg = (left ? 160 : 130) * u;
+
+  let size = 150 * u * cfg.size * F.scale;
+  let tr = makeRun(up(e.title), F.fam, F.w, size, F.track);
+  const maxW = PW - 2 * marg;
+  if (tr.W > maxW) { size *= maxW / tr.W; tr = makeRun(up(e.title), F.fam, F.w, size, F.track); }
+  const kr = makeRun(up(e.kicker), MONO, '600', Math.round(26 * u), 0.42);
+  const sr = makeRun(up(e.sub), MONO, '400', Math.round(22 * u), 0.16);
+  const tg = makeRun(cfg.tag.toUpperCase(), MONO, '700', Math.round(17 * u), 0.32);
+
+  const gK = 44 * u, gR = 32 * u, gS = 48 * u;
+  const tDesc = Math.max(tr.desc, size * 0.05);
+  const blockH = (kr.n ? kr.capH + gK : 0) + tr.asc + tDesc + gR + (sr.n ? gS : 0);
+  const top = PH / 2 - blockH / 2;
+  const tB = top + (kr.n ? kr.capH + gK : 0) + tr.asc;
+  const tX = left ? marg : (PW - tr.W) / 2;
+
+  Object.assign(L, {
+    left, tr, kr, sr, tg, size, tB, tX, tW: tr.W,
+    kB: top + kr.capH, kX: left ? tX + 28 * u : (PW - kr.W) / 2,
+    ruleY: Math.round(tB + tDesc + gR),
+    sB: tB + tDesc + gR + gS, sX: left ? tX : (PW - sr.W) / 2,
+    bandY0: Math.round(tB - tr.capH - size * 0.09), bandY1: Math.round(tB + size * 0.09),
+    num: e.num, blockCY: top + blockH / 2,
+  });
+  buildTitleEl(tr, tX, tB);
+
+  // big outline number
+  if (e.num) {
+    const bs = Math.round(600 * u);
+    L.big = makeRun(e.num, F.fam, F.w, bs, 0.02);
+    L.bigX = left ? FX1 - 40 * u - L.big.W : (PW - L.big.W) / 2;
+    L.bigB = L.blockCY + L.big.capH / 2;
+  } else L.big = null;
+
+  titleBand.y0 = L.bandY0; titleBand.y1 = L.bandY1;
+  if (run) prepRun(run.preview, run.t0);
+  updateNav();
+}
+
+/* ------------------------------------------------------------------ *
+ *  Storm stripe blocks (ambient bands + bars in the title band)
+ * ------------------------------------------------------------------ */
+const P = { I: 0.6, D: 0.5, C: 0.4 };
+let n1 = 0, n2 = 0, n3 = 0;
+function updateParams(dt) {
+  const k = 1 - Math.exp(-dt / 1.8);
+  n1 += (rand(-1, 1) - n1) * k; n2 += (rand(-1, 1) - n2) * k; n3 += (rand(-1, 1) - n3) * k;
+  P.I = clamp(0.58 + 0.2 * Math.sin(T * 0.071) + 0.1 * Math.sin(T * 0.231 + 1.3) + 0.08 * n1);
+  P.D = clamp(0.5 + 0.2 * Math.sin(T * 0.053 + 2.1) + 0.1 * Math.sin(T * 0.187) + 0.08 * n2);
+  P.C = clamp(0.4 + 0.2 * Math.sin(T * 0.097 + 4.0) + 0.1 * Math.sin(T * 0.311 + 0.7) + 0.08 * n3);
+}
+
+const snap = x => Math.round(x / S.pitch) * S.pitch;
+let seedCounter = 1;
+const makeBlock = (x, w, o = {}) => Object.assign({
+  x: snap(x), w: Math.max(S.pitch, snap(w)), seed: seedCounter++, tex: 0, level: 0.6, t0: T, life: 1, kind: 'n',
+}, o);
+const overlaps = (band, x, w, pad = 0) => band.blocks.some(b => x < b.x + b.w + pad && x + w + pad > b.x);
+function pickWidth() {
+  const r = Math.random();
+  if (r < 0.17) return S.pitch * Math.ceil(rand(1, 3.5));
+  if (r < 0.74) return U * rand(0.035, 0.12);
+  return U * rand(0.12, 0.25);
+}
+
+const amb = [{ blocks: [], tear: 0, tearT: 0 }, { blocks: [], tear: 0, tearT: 0 }];
+const titleBand = { blocks: [], y0: 0, y1: 0 };
+const dash = [];
+function buildBands() {
+  amb[0].y0 = Math.round(112 * u); amb[0].y1 = Math.round(208 * u);
+  amb[1].y0 = Math.round(872 * u); amb[1].y1 = Math.round(968 * u);
+  for (const b of amb) b.blocks.length = 0;
+  titleBand.blocks.length = 0;
+  const nCols = Math.ceil((FX1 - FX0) / S.tPitch);
+  [268, 812].forEach((c, i) => {
+    const d = dash[i] = { rows: [] };
+    const top = Math.round(c * u) - S.rowGap * 2;
+    for (let r = 0; r < 5; r++) {
+      const row = { y: top + r * S.rowGap, cols: new Uint8Array(nCols), off: 0, gain: rand(0.7, 1), gainT: rand(0.7, 1), jx: 0, jxT: 0 };
+      fillSpan(row, 0, nCols);
+      d.rows.push(row);
+    }
+  });
+}
+
+// visibility multiplier of a block at a given age; < 0 = dead
+function blockVis(b, age) {
+  if (b.kind === 'n') return age < b.life ? (age < 0.035 ? 1.25 : 1) : -1;
+  if (b.kind === 'd') { const f = age / b.life; return f >= 1 ? -1 : Math.pow(1 - f, 1.5); }
+  // 'f': lightning strobe-in, hold, decay
+  if (age < 0.05) return 1.0;
+  if (age < 0.10) return 0.12;
+  if (age < 0.15) return 1.0;
+  if (age < 0.19) return 0.45;
+  if (age < b.hold) return 1.0;
+  const f = (age - b.hold) / b.fadeT;
+  return f >= 1 ? -1 : Math.pow(1 - f, 1.6);
+}
+
+function ambSpawn(band) {
+  const w = pickWidth();
+  let x = null;
+  const normals = band.blocks.filter(b => b.kind === 'n');
+  if (normals.length && Math.random() < 0.28) {
+    const b = normals[(Math.random() * normals.length) | 0];
+    const cand = Math.random() < 0.5 ? b.x + b.w + (Math.random() < 0.5 ? 0 : S.pitch) : b.x - w;
+    if (!overlaps(band, cand, w) && cand >= FX0 && cand + w <= FX1) x = cand;
+  }
+  for (let tries = 0; x === null && tries < 8; tries++) {
+    const cand = rand(FX0, FX1 - w);
+    if (!overlaps(band, cand, w, S.pitch * 3)) x = cand;
+  }
+  if (x === null) return;
+  const bright = Math.random() < 0.05 + 0.1 * P.I;
+  band.blocks.push(makeBlock(x, w, {
+    level: bright ? rand(0.78, 0.92) : rand(0.42, 0.66) * (0.8 + 0.28 * P.I),
+    life: rand(0.14, 1.7) * (1.35 - 0.85 * P.C),
+  }));
+}
+
+function updateAmb(band, dt, on) {
+  band.blocks = band.blocks.filter(b => blockVis(b, T - b.t0) >= 0);
+  let cov = 0;
+  for (const b of band.blocks) if (b.kind === 'n') cov += b.w;
+  cov /= (FX1 - FX0);
+  const target = (0.05 + 0.25 * P.D) * on;
+  let n = (2 + 12 * P.C) * dt * (cov < target ? 1.6 : 0.2) * (on > 0.01 ? 1 : 0);
+  while (n > 0) { if (Math.random() < n) ambSpawn(band); n -= 1; }
+  for (const b of band.blocks) {
+    if (b.kind !== 'n') continue;
+    if (Math.random() < P.C * 1.2 * dt) {
+      const nx = snap(b.x + S.pitch * Math.round(rand(-6, 6)));
+      const nw = Math.max(S.pitch, snap(b.w * rand(0.7, 1.3)));
+      if (!band.blocks.some(o => o !== b && nx < o.x + o.w && nx + nw > o.x)) { b.x = nx; b.w = nw; }
+    }
+    if (Math.random() < (0.3 + 2.5 * P.C) * dt) b.tex++;
+  }
+  if (band.tearT > 0) { band.tearT -= dt; if (band.tearT <= 0) band.tear = 0; }
+  else if (Math.random() < P.C * P.C * 0.9 * dt) { band.tear = Math.round(rand(-14, 14) * u); band.tearT = rand(0.03, 0.09); }
+}
+
+function ambStrike(band) {
+  const w = U * rand(0.07, 0.2), x = rand(FX0, FX1 - w);
+  band.blocks = band.blocks.filter(b => !(x < b.x + b.w && x + w > b.x));
+  band.blocks.push(makeBlock(x, w, { kind: 'f', level: 1, hold: rand(0.35, 0.6), fadeT: rand(0.5, 0.8) }));
+}
+
+function drawBlocks(band, gain, x0 = FX0, x1 = FX1) {
+  const { y0, y1 } = band, tear = band.tear || 0, h = y1 - y0;
+  for (const b of band.blocks) {
+    const m = blockVis(b, T - b.t0);
+    if (m <= 0) continue;
+    const n = Math.max(1, Math.round(b.w / S.pitch));
+    const g = b.kind === 'n' ? gain : Math.max(gain, 0.85);
+    for (let i = 0; i < n; i++) {
+      const x = b.x + i * S.pitch + tear;
+      if (x + S.line < x0 || x > x1) continue;
+      const r = hash(b.seed * 31 + b.tex, i);
+      let v;
+      if (b.kind !== 'n') v = b.level * 1.13 * (0.94 + 0.06 * r);
+      else { v = b.level * (0.8 + 0.32 * r); if (r < 0.07) v *= 0.55; }
+      v *= m * g;
+      const r2 = hash(b.seed, i + 9973);
+      let yy = y0, hh = h;
+      if (r2 < 0.018) hh += Math.round((3 + r2 * 400) * u);
+      else if (r2 > 0.985) { yy += Math.round((r2 - 0.985) * 600 * u); hh -= yy - y0; }
+      push(lutIdx(v), x, yy, S.line, hh);
+    }
+  }
+}
+
+function titleBar(x, w, o) {
+  const x0 = Math.max(FX0, x), x1 = Math.min(FX1, x + w);
+  if (x1 - x0 < S.pitch) return;
+  titleBand.blocks.push(makeBlock(x0, x1 - x0, o));
+}
+
+/* Dash rows: tiny ticks, rewritten in glitchy spans (from storm.html). */
+function fillSpan(row, a, b) {
+  const cols = row.cols, n = cols.length;
+  let i = a;
+  while (i < b) {
+    const t = Math.random();
+    let len;
+    if (t < 0.22 + 0.2 * P.D) {
+      len = (4 + rand(55)) | 0;
+      const lv = rand(150, 255);
+      for (let k = 0; k < len && i + k < b; k++) cols[(i + k) % n] = lv * rand(0.85, 1);
+    } else if (t < 0.56 + 0.15 * P.D) {
+      len = (4 + rand(40)) | 0;
+      const p = rand(0.3, 0.7), lv = rand(140, 240);
+      for (let k = 0; k < len && i + k < b; k++) cols[(i + k) % n] = Math.random() < p ? lv : 0;
+    } else {
+      len = (2 + rand(50 * (1.35 - P.D))) | 0;
+      for (let k = 0; k < len && i + k < b; k++) cols[(i + k) % n] = 0;
+    }
+    i += len;
+  }
+}
+function updateDash(d, dt) {
+  for (const row of d.rows) {
+    const n = row.cols.length;
+    if (Math.random() < (1 + 7 * P.C) * dt) { const a = (Math.random() * n) | 0; fillSpan(row, a, a + ((8 + rand(70)) | 0)); }
+    if (Math.random() < (0.04 + 0.35 * P.C) * dt) fillSpan(row, 0, n);
+    if (Math.random() < 0.5 * P.C * dt) row.off = (row.off + Math.round(rand(-24, 24)) + n) % n;
+    if (Math.random() < 0.6 * dt) row.gainT = rand(0.62, 1);
+    row.gain += (row.gainT - row.gain) * Math.min(1, dt * 6);
+    if (row.jxT > 0) { row.jxT -= dt; if (row.jxT <= 0) row.jx = 0; }
+    else if (Math.random() < P.C * 0.5 * dt) { row.jx = Math.round(rand(-10, 10) * u); row.jxT = rand(0.04, 0.12); }
+  }
+}
+function drawDash(d, gain, reveal) {
+  const span = FX1 - FX0, mid = (FX0 + FX1) / 2, half = span * reveal / 2;
+  for (const row of d.rows) {
+    const n = row.cols.length;
+    for (let i = 0; i < n; i++) {
+      const c = row.cols[(i + row.off) % n];
+      if (!c) continue;
+      const x = FX0 + i * S.tPitch + row.jx;
+      if (x < mid - half || x > mid + half) continue;
+      const v = (0.36 + 0.5 * (c / 255)) * row.gain * (0.85 + 0.25 * P.I) * gain;
+      push(lutIdx(v), x, row.y, S.tW, S.tH);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ *  Run: one play-through (or the endless preview) with its schedule
+ * ------------------------------------------------------------------ */
+let run = null, state = 'preview';   // preview | play | ended
+let T = 0;
+
+function sched(n, start, step, lk0, lk1, R, outScr, outDis) {
+  const s = { app: [], lock: [], scr: [], dis: [] };
+  for (let i = 0; i < n; i++) {
+    s.app[i] = start + i * step;
+    s.lock[i] = s.app[i] + rand(lk0, lk1);
+    s.scr[i] = outScr ? R.outStart + rand(0, 0.3) * R.Tout : Infinity;
+    s.dis[i] = outDis ? R.outStart + 0.15 * R.Tout + (n - 1 - i) * Math.min(0.025, 0.45 * R.Tout / Math.max(1, n)) : Infinity;
+  }
+  return s;
+}
+
+function prepRun(preview, t0) {
+  const sp = cfg.speed, mode = cfg.outro;
+  const Tin = 1.8 / sp;
+  const Tout = (mode === 'crt' ? 1.05 : mode === 'fade' ? 0.9 : 1.15) / sp;
+  const outStart = (preview || mode === 'none') ? Infinity : Tin + cfg.hold;
+  const R = {
+    preview, mode, Tin, Tout, outStart, end: outStart + Tout, tFlash: Tin * 0.72,
+    pre: preview ? 0 : cfg.preroll, t0: t0 !== undefined ? t0 : (preview ? T - 1000 : T), prevT: run && t0 !== undefined ? run.prevT : -1e9,
+  };
+  const dis = mode === 'glitch', scrOut = mode === 'glitch' || mode === 'crt';
+
+  // title: reveal segments (storm blocks) + per-char lock times
+  R.segs = [];
+  let x = 0;
+  while (x < TI.W) {
+    const w = Math.max(S.pitch * 2, Math.round(rand(0.02, 0.09) * PW));
+    const f = clamp((x + w / 2 - TI.pad) / Math.max(1, TI.W - 2 * TI.pad));
+    R.segs.push({
+      x0: x, x1: Math.min(TI.W, x + w),
+      tIn: Tin * (0.08 + 0.5 * clamp(0.5 * f + 0.5 * Math.random())),
+      tOut: dis ? outStart + Tout * (0.06 + 0.55 * Math.random()) : Infinity,
+    });
+    x += w;
+  }
+  const tr = TI.run;
+  R.tLock = []; R.tUn = [];
+  for (let i = 0; i < tr.n; i++) {
+    const c = TI.pad + tr.cx[i] + tr.cw[i] / 2;
+    const seg = R.segs.find(s => c >= s.x0 && c < s.x1) || R.segs[0];
+    R.tLock[i] = Math.min(R.tFlash - 0.02, seg.tIn + rand(0.05, 0.32) / sp);
+    R.tUn[i] = scrOut ? outStart + Tout * rand(0, dis ? 0.5 : 0.3) : Infinity;
+  }
+  R.k = sched(L.kr.n, 0.05 * Tin, 0.03 / sp, 0.08 / sp, 0.22 / sp, R, scrOut, dis);
+  R.s = sched(L.sr.n, R.tFlash + 0.18 / sp, 0.02 / sp, 0.08 / sp, 0.2 / sp, R, scrOut, dis);
+  R.g = sched(L.tg.n, 0.12 / sp, 0.018 / sp, 0.1 / sp, 0.3 / sp, R, false, false);
+  R.bigOut = dis ? outStart + Tout * rand(0.1, 0.35) : Infinity;
+  run = R;
+  return R;
+}
+
+function play() {
+  state = 'play';
+  prepRun(false);
+  G.nextIdle = 0; G.sliceUntil = 0; G.tearUntil = 0;
+  titleBand.blocks.length = 0;
+  for (const b of amb) b.blocks.length = 0;
+  document.body.classList.add('playing', 'hide-ui');
+}
+function stop() {
+  state = 'preview';
+  prepRun(true);
+  document.body.classList.remove('playing', 'hide-ui');
+}
+
+/* ------------------------------------------------------------------ *
+ *  Glitch state
+ * ------------------------------------------------------------------ */
+const G = { nextIdle: 0, sliceUntil: 0, sliceAmp: 0, split: 0, tearUntil: 0, tearAmp: 0, flickerUntil: 0, slices: null, sliceNext: 0, frameSlices: null };
+
+function makeSlices(H, amp, nMin = 0.04, nMax = 0.3) {
+  const out = [];
+  let y = 0;
+  while (y < H) {
+    const h = Math.min(H - y, Math.max(2, Math.round(rand(nMin, nMax) * H)));
+    out.push({ y, h, dx: Math.random() < 0.55 ? Math.round(rand(-amp, amp)) : 0 });
+    y += h;
+  }
+  return out;
+}
+
+function idleGlitch(t) {
+  if (cfg.glitch <= 0 || !(t >= run.Tin + 0.3 && t < run.outStart)) return;
+  if (T < G.nextIdle) return;
+  G.nextIdle = T + rand(0.7, 3.0) / (0.25 + cfg.glitch);
+  const r = Math.random(), gl = cfg.glitch;
+  if (r < 0.42) {
+    G.sliceUntil = T + rand(0.07, 0.22); G.sliceAmp = rand(10, 45) * u * gl; G.split = rand(3, 9) * u * gl;
+  } else if (r < 0.62) {
+    const tr = TI.run, k = 1 + ((Math.random() * 3) | 0);
+    for (let j = 0; j < k; j++) { const i = (Math.random() * tr.n) | 0; if (tr.chars[i] !== ' ') tr.idleUn[i] = T + rand(0.08, 0.3); }
+  } else if (r < 0.82) {
+    const k = 1 + ((Math.random() * 3) | 0);
+    for (let j = 0; j < k; j++) titleBar(TI.X + rand(0, TI.W), pickWidth() * 0.7, { level: rand(0.5, 0.9), life: rand(0.05, 0.16) });
+  } else {
+    G.tearUntil = T + rand(0.04, 0.1); G.tearAmp = rand(6, 22) * u * gl; G.flickerUntil = T + 0.06;
+    G.frameSlices = makeSlices(PH, G.tearAmp, 0.05, 0.25);
+  }
+  if (Math.random() < 0.3) { TI.tex++; buildStrip(); }
+}
+
+/* ------------------------------------------------------------------ *
+ *  Per-frame update
+ * ------------------------------------------------------------------ */
+const crossed = (R, t, at) => R.prevT < at && t >= at;
+
+function update(t, dt) {
+  const R = run, gl = cfg.glitch, sp = cfg.speed;
+  updateParams(dt);
+  const ambOn = cfg.ambient * ambP(t);
+  amb.forEach(b => updateAmb(b, dt, ambOn));
+  dash.forEach(d => updateDash(d, dt));
+  titleBand.blocks = titleBand.blocks.filter(b => blockVis(b, T - b.t0) >= 0);
+
+  if (!R.preview && t >= 0) {
+    // intro: storm noise in the title band, thinning out as letters lock
+    if (t < R.tFlash) {
+      const rate = (1 - t / R.tFlash) * 34 * (0.25 + 0.75 * gl);
+      let n = rate * dt;
+      while (n > 0) {
+        if (Math.random() < n) titleBar(rand(TI.X - 0.06 * PW, TI.X + TI.W + 0.06 * PW), pickWidth(), { level: rand(0.45, 0.95), life: rand(0.04, 0.22) });
+        n -= 1;
+      }
+    }
+    for (const s of R.segs) {
+      if (crossed(R, t, s.tIn)) titleBar(TI.X + s.x0, s.x1 - s.x0, { kind: 'd', level: 1.05, life: rand(0.18, 0.32) / Math.sqrt(sp) });
+      if (crossed(R, t, s.tOut)) titleBar(TI.X + s.x0, s.x1 - s.x0, { kind: 'd', level: 1.0, life: rand(0.12, 0.24) });
+    }
+    if (crossed(R, t, R.tFlash)) {           // lightning lock-in
+      const k = Math.random() < 0.5 ? 1 : 2;
+      for (let j = 0; j < k; j++) { const w = TI.W * rand(0.12, 0.3); titleBar(TI.X + rand(0, TI.W - w), w, { kind: 'f', level: 1, hold: rand(0.25, 0.4), fadeT: rand(0.5, 0.7) }); }
+      if (cfg.ambient > 0) amb.forEach(ambStrike);
+    }
+    // outro noise
+    if ((R.mode === 'glitch' || R.mode === 'crt') && t >= R.outStart && t < R.end) {
+      const p = (t - R.outStart) / R.Tout;
+      let n = (8 + 40 * p) * (0.3 + 0.7 * gl) * dt;
+      while (n > 0) {
+        if (Math.random() < n) titleBar(rand(TI.X - 0.05 * PW, TI.X + TI.W + 0.05 * PW), pickWidth(), { level: rand(0.5, 1), life: rand(0.03, 0.14) });
+        n -= 1;
+      }
+    }
+  }
+  idleGlitch(t);
+
+  // slice amplitude for the title
+  let amp = 0;
+  if (!R.preview) {
+    const gi = 0.15 + 0.85 * gl;
+    if (t >= 0 && t < R.tFlash) amp = gi * 70 * u * Math.pow(1 - t / R.tFlash, 1.3);
+    else if (t >= R.tFlash && t < R.tFlash + 0.12) amp = gi * 35 * u;
+    if (t >= R.outStart && R.mode !== 'none') amp = Math.max(amp, gi * (R.mode === 'fade' ? 12 : 30 + 70 * ease((t - R.outStart) / R.Tout)) * u);
+  }
+  const burst = T < G.sliceUntil;
+  if (burst) amp = Math.max(amp, G.sliceAmp);
+  G.amp = amp;
+  G.splitNow = amp * 0.22 + (burst ? G.split : 0);
+  if (amp > 0.5 * u) {
+    if (T >= G.sliceNext) { G.slices = makeSlices(TI.H, amp); G.sliceNext = T + 0.035; }
+  } else G.slices = null;
+
+  // global frame tear: during intro start / outro too
+  if (!R.preview && T >= G.tearUntil && gl > 0) {
+    const hot = (t >= 0 && t < 0.25) || (t >= R.outStart && t < R.end && R.mode !== 'fade');
+    if (hot && Math.random() < 6 * gl * dt) {
+      G.tearUntil = T + rand(0.03, 0.08); G.frameSlices = makeSlices(PH, rand(8, 30) * u * gl, 0.05, 0.25);
+    }
+  }
+  R.prevT = t;
+}
+
+/* Phase envelopes (0..1) */
+function ambP(t) {
+  const R = run;
+  if (R.preview) return 1;
+  if (t < 0 || t > R.end) return 0;
+  let p = ease(t / (0.6 / cfg.speed));
+  if (R.mode === 'glitch' && t > R.outStart) p *= 1 - ease((t - R.outStart - 0.1 * R.Tout) / (0.7 * R.Tout));
+  return p;
+}
+function hudP(t) {
+  const R = run;
+  if (R.preview) return 1;
+  let p = ease(t / (0.5 / cfg.speed));
+  if (R.mode === 'glitch' && t > R.outStart) p *= 1 - ease((t - R.outStart - 0.3 * R.Tout) / (0.5 * R.Tout));
+  return p;
+}
+function titleLevel(t) {
+  const rest = 0.9, R = run;
+  if (R.preview) return rest;
+  const a = t - R.tFlash;
+  if (a < 0) return 0.82 * rand(0.85, 1.05);
+  if (a < 0.05) return 1.18;
+  if (a < 0.10) return 0.3;
+  if (a < 0.15) return 1.18;
+  if (a < 0.19) return 0.6;
+  if (a < 0.95) return lerp(1.18, rest, ease((a - 0.19) / 0.76));
+  return rest;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Drawing
+ * ------------------------------------------------------------------ */
+function titleState(i, t) {
+  const R = run, tr = TI.run;
+  if (T < tr.idleUn[i]) return 1;
+  if (R.preview) return 2;
+  return (t < R.tLock[i] || t >= R.tUn[i]) ? 1 : 2;
+}
+
+function drawTitleGlyphs(g, fill, t) {
+  const tr = TI.run;
+  g.font = tr.font; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = fill;
+  for (let i = 0; i < tr.n; i++) {
+    const ch = tr.chars[i];
+    if (ch === ' ') continue;
+    const x = TI.pad + tr.cx[i] + tr.cw[i] / 2;
+    if (titleState(i, t) === 1) g.fillText(scr(tr, i), x, TI.base, Math.max(tr.cw[i], tr.size * 0.3) * 1.08);
+    else g.fillText(ch, x, TI.base);
+  }
+}
+function maskSegments(g, t) {
+  const R = run;
+  if (R.preview) return;
+  g.globalCompositeOperation = 'destination-out';
+  g.fillStyle = '#000';
+  for (const s of R.segs) {
+    const hidden = t < s.tIn || t >= s.tOut;
+    // occasional pre-echo: a hidden block flickers through for a frame
+    if (hidden && !(t > 0 && t < s.tIn && Math.random() < 0.035 * cfg.glitch)) g.fillRect(s.x0, 0, s.x1 - s.x0, TI.H);
+  }
+  g.globalCompositeOperation = 'source-over';
+}
+function renderTitle(t, level) {
+  const g = TI.g;
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, TI.W, TI.H);
+  drawTitleGlyphs(g, col(level), t);
+  if (cfg.stripes) {
+    g.globalCompositeOperation = 'destination-out';
+    g.imageSmoothingEnabled = false;
+    g.drawImage(TI.strip, 0, 0, TI.W, 1, 0, 0, TI.W, TI.H);
+  }
+  maskSegments(g, t);
+}
+function renderTint(t, fill) {
+  const g = TI.g2;
+  g.globalCompositeOperation = 'source-over';
+  g.clearRect(0, 0, TI.W, TI.H);
+  drawTitleGlyphs(g, fill, t);
+  maskSegments(g, t);
+  return TI.c2;
+}
+function blit(g, src, X, Y, slices, dxAll = 0) {
+  if (!slices) { g.drawImage(src, X + dxAll, Y); return; }
+  const W = src.width;
+  for (const s of slices) g.drawImage(src, 0, s.y, W, s.h, X + s.dx + dxAll, Y + s.y, W, s.h);
+}
+
+function drawRun(g, r, x0, base, level, sc_, t, alpha = 1) {
+  g.font = r.font; g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+  g.globalAlpha = alpha;
+  let shown = 0;
+  for (let i = 0; i < r.n; i++) {
+    if (sc_ && (t < sc_.app[i] || t >= sc_.dis[i])) continue;
+    shown = i + 1;
+    const ch = r.chars[i];
+    if (ch === ' ') continue;
+    const s = sc_ && (t < sc_.lock[i] || t >= sc_.scr[i]);
+    g.fillStyle = col(level * (s ? 1.18 : 1));
+    const x = x0 + r.cx[i] + r.cw[i] / 2;
+    if (s) g.fillText(scr(r, i), x, base, Math.max(r.cw[i], r.size * 0.4) * 1.1);
+    else g.fillText(ch, x, base);
+  }
+  g.globalAlpha = 1;
+  return shown;
+}
+
+// small mono label with letter spacing
+function label(g, text, x, y, size, level, align = 'left', track = 0.2, weight = 500) {
+  g.font = `${weight} ${Math.round(size)}px ${MONO}`;
+  g.textBaseline = 'alphabetic';
+  g.fillStyle = col(level);
+  if (hasLS) { g.letterSpacing = (track * size).toFixed(1) + 'px'; g.textAlign = align; g.fillText(text, x, y); g.letterSpacing = '0px'; return; }
+  g.textAlign = align; g.fillText(text, x, y);
+}
+
+function hexIcon(g, cx, cy, r, level, lw) {
+  g.strokeStyle = col(level); g.lineWidth = lw;
+  g.beginPath();
+  for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; const x = cx + r * Math.cos(a), y = cy + r * Math.sin(a); k ? g.lineTo(x, y) : g.moveTo(x, y); }
+  g.closePath(); g.stroke();
+  g.fillStyle = col(level);
+  const bw = Math.max(1, Math.round(r * 0.13)), bh = Math.round(r * 0.75);
+  for (let k = -1; k <= 1; k++) g.fillRect(Math.round(cx + k * r * 0.3 - bw / 2), Math.round(cy - bh / 2), bw, bh);
+}
+
+function drawHUD(g, t, p) {
+  if (!cfg.hud || p <= 0.001) return;
+  const R = run, I = Math.round(44 * u), Lr = Math.round(46 * u * p), lw = Math.max(1, Math.round(2 * u));
+  const fl = T < G.flickerUntil ? 0.5 : 1;
+  g.fillStyle = col(0.5 * fl);
+  // corner brackets
+  g.fillRect(I, I, Lr, lw); g.fillRect(I, I, lw, Lr);
+  g.fillRect(PW - I - Lr, I, Lr, lw); g.fillRect(PW - I - lw, I, lw, Lr);
+  g.fillRect(I, PH - I - lw, Lr, lw); g.fillRect(I, PH - I - Lr, lw, Lr);
+  g.fillRect(PW - I - Lr, PH - I - lw, Lr, lw); g.fillRect(PW - I - lw, PH - I - Lr, lw, Lr);
+
+  const a = clamp(p * 1.4 - 0.4);
+  if (a <= 0) return;
+  g.globalAlpha = a;
+  // TL: channel tag with hex mark
+  const ty = I + 40 * u;
+  hexIcon(g, I + 30 * u, ty - 7 * u, 12 * u, 0.75 * fl, Math.max(1, 1.4 * u));
+  g.globalAlpha = a;
+  drawRun(g, L.tg, I + 54 * u, ty, 0.8 * fl, R.preview ? null : R.g, t, a);
+  // TR: sequence + progress
+  const tot = entries.length;
+  label(g, `SEQ ${pad2(cfg.idx + 1)}/${pad2(tot)}`, PW - I - 24 * u, ty, 15 * u, 0.55 * fl, 'right', 0.22);
+  const pw = Math.round(130 * u), px = Math.round(PW - I - 24 * u - pw), py = Math.round(ty + 14 * u);
+  g.fillStyle = col(0.22); g.fillRect(px, py, pw, lw);
+  const prog = R.preview ? (T * 0.12) % 1 : clamp(t / (isFinite(R.end) ? R.end : R.Tin + 4));
+  g.fillStyle = col(0.75); g.fillRect(px, py, Math.round(pw * prog), lw);
+  // BL: timecode (30 fps)
+  const tt = Math.max(0, R.preview ? T % 3600 : t), fr = Math.floor(tt * 30);
+  const tc = `${pad2(Math.floor(fr / 108000))}:${pad2(Math.floor(fr / 1800) % 60)}:${pad2(Math.floor(fr / 30) % 60)}:${pad2(fr % 30)}`;
+  label(g, 'TC ' + tc, I + 24 * u, PH - I - 24 * u, 15 * u, 0.55 * fl, 'left', 0.18);
+  // BR: signal meter
+  const bx = PW - I - 24 * u, by = PH - I - 24 * u;
+  const on = 3 + Math.round(2 * (0.5 + 0.5 * Math.sin(T * 1.7) * Math.sin(T * 0.43 + 1)));
+  for (let k = 0; k < 5; k++) {
+    const h = Math.round((5 + k * 3.2) * u), w = Math.max(1, Math.round(4 * u));
+    g.fillStyle = col(k < on ? 0.72 * fl : 0.2);
+    g.fillRect(Math.round(bx - (5 - k) * 7 * u), Math.round(by - h), w, h);
+  }
+  label(g, 'SIG', bx - 44 * u, by, 15 * u, 0.55 * fl, 'right', 0.22);
+  g.globalAlpha = 1;
+}
+
+function drawKicker(g, t) {
+  const R = run, kr = L.kr;
+  if (!kr.n) return;
+  const lw = Math.max(1, Math.round(2 * u));
+  const level = 0.66 * (T < G.flickerUntil ? 0.6 : 1);
+  const shown = drawRun(g, kr, L.kX, L.kB, level, R.preview ? null : R.k, t);
+  // typing cursor
+  if (!R.preview && t >= 0) {
+    const last = R.k.app[kr.n - 1];
+    if (t < last + 0.4 && t > R.k.app[0] - 0.25 && ((T * 8) | 0) % 2 === 0) {
+      const i = Math.min(shown, kr.n - 1), x = shown >= kr.n ? L.kX + kr.W + kr.size * 0.3 : L.kX + kr.cx[i];
+      g.fillStyle = col(0.9);
+      g.fillRect(Math.round(x), Math.round(L.kB - kr.capH), Math.round(kr.size * 0.55), Math.round(kr.capH));
+    }
+  }
+  // decorative rails
+  let p = 1;
+  if (!R.preview) {
+    p = ease((t - R.k.app[0]) / (0.6 / cfg.speed));
+    if (R.mode === 'glitch' && t > R.outStart) p *= 1 - ease((t - R.outStart) / (0.5 * R.Tout));
+  }
+  if (p <= 0) return;
+  const y = Math.round(L.kB - kr.capH / 2 - lw / 2), gap = 24 * u;
+  g.fillStyle = col(0.42);
+  if (!L.left) {
+    const len = Math.round(80 * u * p), x0 = L.kX - gap, x1 = L.kX + kr.W + gap;
+    g.fillRect(Math.round(x0 - len), y, len, lw);
+    g.fillRect(Math.round(x1), y, len, lw);
+    g.fillStyle = col(0.7);
+    const sq = Math.round(6 * u);
+    if (p > 0.95) { g.fillRect(Math.round(x0 - len - sq), Math.round(y - sq / 2 + lw / 2), sq, sq); g.fillRect(Math.round(x1 + len), Math.round(y - sq / 2 + lw / 2), sq, sq); }
+  } else {
+    g.fillStyle = col(0.75);
+    g.fillRect(Math.round(L.tX), Math.round(L.kB - kr.capH), Math.round(10 * u), Math.round(kr.capH));
+    g.fillStyle = col(0.42);
+    const x1 = L.kX + kr.W + gap, end = L.tX + L.tW;
+    if (end > x1) g.fillRect(Math.round(x1), y, Math.round((end - x1) * p), lw);
+  }
+}
+
+function drawRule(g, t) {
+  const R = run, lw = Math.max(1, Math.round(2 * u));
+  let p = 1;
+  if (!R.preview) {
+    p = ease((t - R.Tin * 0.5) / (0.45 * R.Tin));
+    if (R.mode === 'glitch' && t > R.outStart) p *= 1 - ease((t - R.outStart - 0.15 * R.Tout) / (0.5 * R.Tout));
+  }
+  if (p <= 0) return;
+  const full = Math.max(L.tW, 320 * u);
+  const w = Math.round(full * p);
+  const x0 = Math.round(L.left ? L.tX : PW / 2 - w / 2), y = L.ruleY;
+  g.fillStyle = col(0.4); g.fillRect(x0, y, w, lw);
+  g.fillStyle = col(0.7);
+  const th = Math.round(10 * u);
+  g.fillRect(x0, y - th + lw, lw, th); g.fillRect(x0 + w - lw, y - th + lw, lw, th);
+  // scanner sweep along the rule
+  if (p >= 1) {
+    const ph = (T * 0.45) % 1.7;
+    if (ph < 1) {
+      const sw = Math.round(90 * u), sx = Math.round(x0 + (w - sw) * ease(ph));
+      g.fillStyle = col(1.0); g.fillRect(sx, y, sw, lw);
+    }
+  }
+  // tiny index at the right end
+  label(g, (L.num ? 'SEG.' + L.num : 'SEG') + ' / ' + (TI.seed % 4096).toString(16).toUpperCase().padStart(3, '0'),
+        x0 + w, y - 14 * u, 12 * u, 0.36 * clamp(p * 2 - 1), 'right', 0.25);
+}
+
+function drawBig(g, t) {
+  if (!cfg.bignum || !L.big) return;
+  const R = run;
+  let a = 1;
+  if (!R.preview) {
+    const s = t - R.tFlash;
+    if (s < 0) return;
+    a = s < 0.25 ? (Math.random() < 0.5 ? 1 : 0.2) : 1;
+    if (t >= R.bigOut) return;
+  }
+  const b = L.big;
+  g.font = b.font; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.strokeStyle = col(0.19 * a);
+  g.lineWidth = Math.max(1, 2 * u);
+  g.strokeText(b.text, L.bigX, L.bigB);
+}
+
+function drawScene(t, dt) {
+  const R = run;
+  // phosphor persistence: fade previous frame instead of clearing
+  sctx.globalCompositeOperation = 'source-over';
+  sctx.globalAlpha = 1;
+  sctx.fillStyle = `rgba(${BG_RGB.join(',')},${(1 - Math.exp(-dt / 0.045)).toFixed(3)})`;
+  sctx.fillRect(0, 0, PW, PH);
+  if (!R.preview && (t < 0 || t > R.end)) return;
+
+  drawBig(sctx, t);
+
+  const ap = ambP(t);
+  const ag = (0.45 + 0.55 * cfg.ambient) * ap * 0.82;
+  if (cfg.ambient > 0 && ap > 0.01) {
+    amb.forEach(b => drawBlocks(b, ag));
+    dash.forEach(d => drawDash(d, ag * 0.9, ease(ap * 1.2)));
+  } else {
+    // flash blocks still show at full strength even if ambient fades
+    amb.forEach(b => { b.blocks = b.blocks.filter(x => x.kind !== 'n'); drawBlocks(b, 0.9); });
+  }
+  drawBlocks(titleBand, 1);
+  flush(sctx);
+
+  // title
+  const lvl = titleLevel(t) * (T < G.flickerUntil ? 0.7 : 1);
+  renderTitle(t, lvl);
+  const sl = G.slices, dx = G.splitNow;
+  sctx.globalCompositeOperation = 'source-over';
+  blit(sctx, TI.c, TI.X, TI.Y, sl);
+  if (dx > 0.6 * u) {
+    sctx.globalCompositeOperation = 'lighter';
+    sctx.globalAlpha = 0.75;
+    blit(sctx, renderTint(t, 'rgb(255,40,70)'), TI.X, TI.Y, sl, -Math.round(dx));
+    blit(sctx, renderTint(t, 'rgb(0,170,255)'), TI.X, TI.Y, sl, Math.round(dx));
+    sctx.globalAlpha = 1;
+    sctx.globalCompositeOperation = 'source-over';
+  }
+
+  drawKicker(sctx, t);
+  drawRule(sctx, t);
+  if (L.sr.n) drawRun(sctx, L.sr, L.sX, L.sB, 0.55 * (T < G.flickerUntil ? 0.6 : 1), R.preview ? null : R.s, t);
+  drawHUD(sctx, t, hudP(t));
+}
+
+function composite(t) {
+  const R = run;
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, PW, PH);
+
+  let master = 1, crt = 0, boost = 0;
+  if (!R.preview) {
+    if (t < 0 || t > R.end) { master = 0; }
+    if (R.mode === 'fade' && t > R.outStart) master = 1 - ease((t - R.outStart) / R.Tout);
+    if (R.mode === 'crt') { const d = 0.42 / cfg.speed; crt = clamp((t - (R.end - d)) / d); }
+    const a = t - R.tFlash;
+    if (a >= 0 && a < 0.9) boost = 0.55 * (1 - a / 0.9);
+  }
+
+  if (master > 0 && crt < 1) {
+    ctx.globalAlpha = master;
+    if (crt > 0) {
+      const sy = crt < 0.55 ? lerp(1, 0.004, ease(crt / 0.55)) : 0.004;
+      const sx = crt < 0.55 ? 1 : lerp(1, 0.0, ease((crt - 0.55) / 0.4));
+      const w = Math.max(2 * u, PW * sx), h = Math.max(2 * u, PH * sy);
+      ctx.drawImage(sc, (PW - w) / 2, (PH - h) / 2, w, h);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = clamp(crt * 2.2) * (1 - clamp((crt - 0.85) / 0.15));
+      ctx.fillStyle = col(1.1);
+      ctx.fillRect((PW - w) / 2, (PH - h) / 2, w, h);
+      ctx.globalCompositeOperation = 'source-over';
+      boost += 0.6 * clamp(crt * 2);
+    } else if (T < G.tearUntil && G.frameSlices) {
+      for (const s of G.frameSlices) ctx.drawImage(sc, 0, s.y, PW, s.h, s.dx, s.y, PW, s.h);
+    } else {
+      ctx.drawImage(sc, 0, 0);
+    }
+    ctx.globalAlpha = 1;
+
+    if (cfg.glow) {
+      let src = cv;
+      for (const l of glowLv) {
+        l.g.globalCompositeOperation = 'source-over';
+        l.g.imageSmoothingEnabled = true;
+        l.g.imageSmoothingQuality = 'high';
+        l.g.drawImage(src, 0, 0, src.width, src.height, 0, 0, l.c.width, l.c.height);
+        src = l.c;
+      }
+      for (const l of glowLv) {
+        l.g.globalCompositeOperation = 'multiply';
+        l.g.fillStyle = GLOW_TINT;
+        l.g.fillRect(0, 0, l.c.width, l.c.height);
+      }
+      const gain = (0.85 + boost) * master;
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.imageSmoothingEnabled = true;
+      const weights = [0.0, 0.06, 0.18, 0.3, 0.4];
+      glowLv.forEach((l, i) => {
+        if (!weights[i]) return;
+        ctx.globalAlpha = clamp(weights[i] * gain, 0, 1);
+        ctx.drawImage(l.c, 0, 0, l.c.width, l.c.height, 0, 0, l.c.width * l.f, l.c.height * l.f);
+      });
+      ctx.globalAlpha = 1;
+    }
+  }
+  ctx.globalCompositeOperation = 'multiply';
+  ctx.drawImage(ov, 0, 0);
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+/* ------------------------------------------------------------------ *
+ *  Main loop
+ * ------------------------------------------------------------------ */
+let last = performance.now(), loopAt = 0;
+function frame(ts) {
+  const dt = Math.min(0.05, Math.max(0.001, (ts - last) / 1000));
+  last = ts;
+  T += dt;
+  const t = T - run.t0 - run.pre;
+
+  if (state === 'play' && t > run.end + 0.05) {
+    state = 'ended';
+    loopAt = T + 1.2;
+  }
+  if (state === 'ended' && cfg.loop && T >= loopAt) play();
+
+  const tt = T - run.t0 - run.pre;
+  update(tt, dt);
+  drawScene(tt, dt);
+  composite(tt);
+  requestAnimationFrame(frame);
+}
+
+/* ------------------------------------------------------------------ *
+ *  UI
+ * ------------------------------------------------------------------ */
+function esc(s) { return s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function updateNav() {
+  const e = entries[cfg.idx];
+  $('cur').innerHTML =
+    `<div class="k">${pad2(cfg.idx + 1)} / ${pad2(entries.length)}${e.kicker ? ' · ' + esc(e.kicker.toUpperCase()) : ''}</div>` +
+    `<div class="t">${esc(cfg.caps ? e.title.toUpperCase() : e.title)}</div>` +
+    (e.sub ? `<div class="s">${esc(e.sub)}</div>` : '');
+}
+function select(i) {
+  cfg.idx = (i + entries.length) % entries.length;
+  save(); layout();
+  if (state !== 'play') { state = 'preview'; prepRun(true); }
+}
+
+const sliders = { hold: v => v.toFixed(1) + 's', speed: v => v.toFixed(2) + '×', preroll: v => v.toFixed(2) + 's', glitch: v => v.toFixed(2), ambient: v => v.toFixed(2), size: v => v.toFixed(2) };
+for (const [k, fmt] of Object.entries(sliders)) {
+  const el = $(k), out = $('o_' + k);
+  el.value = cfg[k]; out.textContent = fmt(+cfg[k]);
+  el.addEventListener('input', () => {
+    cfg[k] = +el.value; out.textContent = fmt(cfg[k]); save();
+    if (k === 'size') layout();
+    else if (state === 'preview' && (k === 'hold' || k === 'speed')) prepRun(true);
+  });
+}
+for (const k of ['font', 'palette', 'align', 'outro', 'res']) {
+  const el = $(k);
+  el.value = cfg[k];
+  el.addEventListener('change', () => {
+    cfg[k] = el.value; save();
+    if (k === 'palette') { buildLUT(); buildOverlay(); }
+    if (k === 'res') resize(); else layout();
+    el.blur();
+  });
+}
+document.querySelectorAll('.chip').forEach(ch => {
+  const k = ch.dataset.k;
+  ch.classList.toggle('on', !!cfg[k]);
+  ch.addEventListener('click', () => {
+    cfg[k] = !cfg[k]; ch.classList.toggle('on', cfg[k]); save();
+    if (k === 'scan') buildOverlay();
+    if (k === 'caps') layout();
+    ch.blur();
+  });
+});
+$('titles').value = cfg.titles;
+$('titles').addEventListener('input', e => { cfg.titles = e.target.value; parseAll(); save(); layout(); });
+$('tag').value = cfg.tag;
+$('tag').addEventListener('input', e => { cfg.tag = e.target.value; save(); layout(); });
+$('prev').addEventListener('click', () => select(cfg.idx - 1));
+$('next').addEventListener('click', () => select(cfg.idx + 1));
+$('play').addEventListener('click', e => { e.target.blur(); play(); });
+$('stop').addEventListener('click', e => { e.target.blur(); stop(); });
+const toggleFS = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {});
+$('fs').addEventListener('click', e => { e.target.blur(); toggleFS(); });
+
+addEventListener('keydown', e => {
+  const typing = /^(TEXTAREA|INPUT|SELECT)$/.test(document.activeElement && document.activeElement.tagName);
+  if (e.key === 'Escape') { if (typing) document.activeElement.blur(); stop(); return; }
+  if (typing) return;
+  if (e.key === 'Enter' || e.code === 'Space') { e.preventDefault(); play(); }
+  else if (e.key === 'ArrowRight') select(cfg.idx + 1);
+  else if (e.key === 'ArrowLeft') select(cfg.idx - 1);
+  else if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hide-ui');
+  else if (e.key === 'f' || e.key === 'F') toggleFS();
+});
+addEventListener('resize', resize);
+
+/* ------------------------------------------------------------------ *
+ *  Boot
+ * ------------------------------------------------------------------ */
+buildLUT();
+parseAll();
+resize();
+prepRun(true);
+for (let i = 0; i < 60; i++) { T += 1 / 60; updateParams(1 / 60); amb.forEach(b => updateAmb(b, 1 / 60, cfg.ambient)); }
+// expose a tiny hook for automated screenshots
+window.__title = { play, stop, select, cfg, get t() { return T - run.t0 - run.pre; } };
+requestAnimationFrame(ts => { last = ts; frame(ts); });
+})();
+</script>
+</body>
+</html>

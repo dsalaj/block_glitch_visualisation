@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Storm — block glitch notation</title>
+<style>
+  :root {
+    --bg: #010407;
+    --ink: #cfe6ec;
+    --ink-dim: #6d8a93;
+    --rule: rgba(140, 190, 205, 0.18);
+    --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: var(--bg); overflow: hidden; }
+  body { font-family: var(--mono); color: var(--ink); -webkit-font-smoothing: antialiased; }
+
+  canvas#c { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+
+  /* CRT dressing: faint scanlines + vignette. Kept subtle on purpose. */
+  #crt {
+    position: fixed; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,0.55) 100%),
+      repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0px, rgba(0,0,0,0) 2px, rgba(0,0,0,0.16) 3px);
+    mix-blend-mode: multiply;
+    transition: opacity .3s;
+  }
+  body.no-scan #crt { opacity: 0; }
+
+  #hud {
+    position: fixed; left: 0; right: 0; bottom: 0;
+    padding: 0 22px calc(18px + env(safe-area-inset-bottom));
+    pointer-events: none;
+    transition: opacity .4s;
+  }
+  #hud .inner { max-width: 560px; margin: 0 auto; }
+  .coords { font-size: 10px; letter-spacing: .04em; color: var(--ink-dim); margin-bottom: 9px; }
+  .city { font-size: 12px; font-weight: 600; letter-spacing: .28em; margin-bottom: 18px; }
+  .rule { height: 1px; background: var(--rule); margin-bottom: 18px; }
+  .cols { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+  .cols label { display: block; font-size: 8.5px; letter-spacing: .18em; color: var(--ink-dim); margin-bottom: 7px; }
+  .cols span { font-size: 17px; font-weight: 600; letter-spacing: .04em; font-variant-numeric: tabular-nums; }
+  .cols .bar { display: block; width: 46px; height: 2px; margin: 8px auto 0; background: rgba(120,180,200,.15); position: relative; overflow: hidden; }
+  .cols .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: #8fd3e0; box-shadow: 0 0 6px #3aa0d0; }
+  .status { position: absolute; right: 22px; top: 0; font-size: 9px; letter-spacing: .2em; color: var(--ink-dim); }
+  .status b { color: #e9fbff; font-weight: 600; text-shadow: 0 0 8px #49b4e6; opacity: 0; transition: opacity .15s; }
+  .status b.on { opacity: 1; }
+
+  #gear {
+    position: fixed; top: calc(16px + env(safe-area-inset-top)); right: 16px;
+    width: 30px; height: 30px; border: 0; background: transparent; cursor: pointer;
+    color: var(--ink); opacity: .7; transition: opacity .2s;
+  }
+  #gear:hover { opacity: 1; }
+  #gear svg { width: 100%; height: 100%; filter: drop-shadow(0 0 4px rgba(80,170,220,.6)); }
+
+  body.hide-ui #hud, body.hide-ui #gear { opacity: 0; }
+  body.hide-ui #gear:hover { opacity: .7; }
+
+  #panel {
+    position: fixed; top: calc(54px + env(safe-area-inset-top)); right: 16px; width: 250px;
+    padding: 16px 16px 14px; font-size: 10px; letter-spacing: .08em;
+    background: rgba(3, 10, 14, 0.82); border: 1px solid var(--rule);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    opacity: 0; transform: translateY(-6px); pointer-events: none; transition: opacity .2s, transform .2s;
+  }
+  #panel.open { opacity: 1; transform: none; pointer-events: auto; }
+  #panel h3 { font-size: 9px; letter-spacing: .24em; color: var(--ink-dim); font-weight: 500; margin-bottom: 12px; }
+  .row { display: grid; grid-template-columns: 74px 1fr 34px; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .row output { text-align: right; font-variant-numeric: tabular-nums; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 14px; background: transparent; }
+  input[type=range]::-webkit-slider-runnable-track { height: 1px; background: rgba(140,190,205,.35); }
+  input[type=range]::-moz-range-track { height: 1px; background: rgba(140,190,205,.35); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 6px; height: 12px; margin-top: -6px; background: #bfeaf2; box-shadow: 0 0 6px #3aa0d0; border: 0; }
+  input[type=range]::-moz-range-thumb { width: 6px; height: 12px; background: #bfeaf2; border: 0; border-radius: 0; }
+  input[type=range]:disabled { opacity: .45; }
+  .toggles { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 12px; }
+  .chip {
+    font: inherit; font-size: 9px; letter-spacing: .16em; color: var(--ink-dim);
+    padding: 6px 8px; background: transparent; border: 1px solid var(--rule); cursor: pointer;
+  }
+  .chip.on { color: var(--ink); border-color: rgba(160,215,230,.5); }
+  #strike {
+    width: 100%; font: inherit; font-size: 10px; letter-spacing: .3em; padding: 9px 0; cursor: pointer;
+    color: #e9fbff; background: rgba(60,150,190,.12); border: 1px solid rgba(160,215,230,.45);
+  }
+  #strike:hover { background: rgba(80,180,220,.22); }
+  .keys { margin-top: 12px; color: var(--ink-dim); font-size: 9px; line-height: 1.7; letter-spacing: .06em; }
+  .keys kbd { font: inherit; color: var(--ink); }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="crt"></div>
+
+<button id="gear" aria-label="Controls">
+  <svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.1">
+    <path d="M15 3.5 25 9.25v11.5L15 26.5 5 20.75V9.25z"/>
+    <rect x="12.2" y="11" width="1.4" height="8" fill="currentColor" stroke="none"/>
+    <rect x="14.4" y="11" width="1.4" height="8" fill="currentColor" stroke="none"/>
+    <rect x="16.6" y="11" width="1.4" height="8" fill="currentColor" stroke="none"/>
+  </svg>
+</button>
+
+<div id="panel">
+  <h3>STORM · PARAMETERS</h3>
+  <div class="row"><label for="sI">INTENSITY</label><input id="sI" type="range" min="0" max="1" step="0.01"><output id="oI"></output></div>
+  <div class="row"><label for="sD">DENSITY</label><input id="sD" type="range" min="0" max="1" step="0.01"><output id="oD"></output></div>
+  <div class="row"><label for="sC">CHAOS</label><input id="sC" type="range" min="0" max="1" step="0.01"><output id="oC"></output></div>
+  <div class="toggles">
+    <button class="chip on" id="tAuto">AUTO · OSC</button>
+    <button class="chip on" id="tGlow">GLOW</button>
+    <button class="chip on" id="tScan">SCANLINES</button>
+  </div>
+  <button id="strike">STRIKE</button>
+  <div class="keys"><kbd>SPACE</kbd> strike &nbsp; <kbd>A</kbd> auto &nbsp; <kbd>H</kbd> hide UI</div>
+</div>
+
+<div id="hud">
+  <div class="inner" style="position:relative">
+    <div class="status">LIGHTNING <b id="bolt">●</b></div>
+    <div class="coords" id="coords">Lat: 37.5670 Lon: 126.9782</div>
+    <div class="city">STORM CELL 04</div>
+    <div class="rule"></div>
+    <div class="cols">
+      <div><label>INTENSITY</label><span id="vI">0.00</span><em class="bar"><i id="bI"></i></em></div>
+      <div><label>DENSITY</label><span id="vD">0.00</span><em class="bar"><i id="bD"></i></em></div>
+      <div><label>CHAOS</label><span id="vC">0.00</span><em class="bar"><i id="bC"></i></em></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+/* ------------------------------------------------------------------ *
+ *  Utilities
+ * ------------------------------------------------------------------ */
+const rand  = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
+const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v;
+const lerp  = (a, b, t) => a + (b - a) * t;
+function hash(a, b) {                       // stable 0..1 hash of two ints
+  let h = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/* Colour ramp: black → deep teal → teal → ice → white-hot (lightning).  */
+const STOPS = [
+  [0.00, [  3,  10,  14]],
+  [0.20, [ 20,  66,  80]],
+  [0.40, [ 50, 124, 140]],
+  [0.60, [ 86, 164, 178]],
+  [0.80, [148, 210, 220]],
+  [1.00, [208, 241, 246]],
+  [1.15, [238, 252, 255]],
+  [1.20, [255, 255, 255]],
+];
+const LUT_N = 97, LUT_SCALE = 80;           // index = round(v * 80), v ∈ [0, 1.2]
+const LUT = [];
+for (let i = 0; i < LUT_N; i++) {
+  const v = i / LUT_SCALE;
+  let k = 0;
+  while (k < STOPS.length - 2 && v > STOPS[k + 1][0]) k++;
+  const [v0, c0] = STOPS[k], [v1, c1] = STOPS[k + 1];
+  const t = clamp((v - v0) / (v1 - v0));
+  LUT.push(`rgb(${c0.map((c, j) => Math.round(lerp(c, c1[j], t))).join(',')})`);
+}
+const lutIdx = v => { const i = Math.round(v * LUT_SCALE); return i < 0 ? 0 : i >= LUT_N ? LUT_N - 1 : i; };
+
+/* Rect buckets keyed by colour: one fill() per colour per frame.        */
+const buckets = Array.from({ length: LUT_N }, () => []);
+const push = (ci, x, y, w, h) => { const b = buckets[ci]; b.push(x, y, w, h); };
+function flush(g) {
+  for (let i = 1; i < LUT_N; i++) {
+    const b = buckets[i];
+    if (!b.length) continue;
+    g.fillStyle = LUT[i];
+    g.beginPath();
+    for (let j = 0; j < b.length; j += 4) g.rect(b[j], b[j + 1], b[j + 2], b[j + 3]);
+    g.fill();
+    b.length = 0;
+  }
+  buckets[0].length = 0;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Canvas + bloom chain
+ * ------------------------------------------------------------------ */
+const cv = document.getElementById('c');
+const ctx = cv.getContext('2d', { alpha: false });
+const sc = document.createElement('canvas');          // scene (with phosphor persistence)
+const sctx = sc.getContext('2d', { alpha: false });
+const glowLv = [2, 4, 8, 16, 32].map(f => {
+  const c = document.createElement('canvas');
+  return { f, c, g: c.getContext('2d', { alpha: false }) };
+});
+
+let DPR = 1, PW = 0, PH = 0, U = 0;
+const S = {};                                // sizes in device px
+const tall = [];                             // three tall bands
+const dash = [];                             // two dash bands (rows)
+
+function resize() {
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  PW = Math.round(innerWidth * DPR);
+  PH = Math.round(innerHeight * DPR);
+  cv.width = sc.width = PW;
+  cv.height = sc.height = PH;
+  for (const l of glowLv) { l.c.width = Math.max(1, Math.ceil(PW / l.f)); l.c.height = Math.max(1, Math.ceil(PH / l.f)); }
+  U = Math.min(PW, PH * 0.6);
+
+  S.pitch  = Math.max(2, Math.round(3 * DPR));          // stripe pitch
+  S.line   = Math.max(1, Math.round(S.pitch * 0.62));   // stripe width
+  S.tPitch = Math.max(2, Math.round(3 * DPR));          // dash tick pitch
+  S.tW     = Math.max(1, Math.round(1.9 * DPR));
+  S.tH     = Math.max(2, Math.round(4 * DPR));
+  S.rowGap = Math.round(12.5 * DPR);
+
+  // Layout measured from the reference recording (fractions of height).
+  const Y = f => Math.round(f * PH);
+  const T = [[0.000, 0.215], [0.352, 0.552], [0.705, 0.830]];
+  T.forEach(([a, b], i) => {
+    tall[i] = tall[i] || { blocks: [], tear: 0, tearT: 0 };
+    Object.assign(tall[i], { y0: Y(a), y1: Y(b), fade: i === 2 });
+    for (const bl of tall[i].blocks) bl.x = snap(bl.x);
+  });
+  const nCols = Math.ceil(PW / S.tPitch) + 2;
+  [0.284, 0.628].forEach((c, i) => {
+    const d = dash[i] = { rows: [] };
+    const top = Y(c) - S.rowGap * 2;
+    for (let r = 0; r < 5; r++) {
+      const row = { y: top + r * S.rowGap + Math.round(rand(-0.6, 0.6) * DPR), cols: new Uint8Array(nCols),
+                    off: 0, gain: rand(0.7, 1), gainT: rand(0.7, 1), jx: 0, jxT: 0 };
+      fillSpan(row, 0, nCols);
+      d.rows.push(row);
+    }
+  });
+}
+const snap = x => Math.round(x / S.pitch) * S.pitch;
+
+/* ------------------------------------------------------------------ *
+ *  Parameters: intensity / density / chaos, driven by oscillators
+ * ------------------------------------------------------------------ */
+const P = { I: 0.6, D: 0.6, C: 0.5 };
+const manual = { I: 0.65, D: 0.6, C: 0.5 };
+let auto = true;
+let n1 = 0, n2 = 0, n3 = 0;                  // smoothed noise terms
+function updateParams(t, dt) {
+  const k = 1 - Math.exp(-dt / 1.8);
+  n1 += (rand(-1, 1) - n1) * k; n2 += (rand(-1, 1) - n2) * k; n3 += (rand(-1, 1) - n3) * k;
+  if (auto) {
+    P.I = clamp(0.58 + 0.22 * Math.sin(t * 0.071) + 0.12 * Math.sin(t * 0.231 + 1.3) + 0.08 * n1);
+    P.D = clamp(0.56 + 0.24 * Math.sin(t * 0.053 + 2.1) + 0.10 * Math.sin(t * 0.187) + 0.08 * n2);
+    P.C = clamp(0.50 + 0.25 * Math.sin(t * 0.097 + 4.0) + 0.12 * Math.sin(t * 0.311 + 0.7) + 0.10 * n3);
+  } else {
+    const m = 1 - Math.exp(-dt / 0.25);
+    P.I += (manual.I - P.I) * m; P.D += (manual.D - P.D) * m; P.C += (manual.C - P.C) * m;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ *  Tall bands: blocks of vertical stripes
+ * ------------------------------------------------------------------ */
+let seedCounter = 1;
+function makeBlock(x, w, now, opts = {}) {
+  return Object.assign({
+    x: snap(x), w: Math.max(S.pitch, snap(w)), seed: seedCounter++, tex: 0,
+    level: rand(0.42, 0.78), t0: now, life: rand(0.15, 1.6), flash: false,
+  }, opts);
+}
+const overlaps = (band, x, w, pad = 0) =>
+  band.blocks.some(b => x < b.x + b.w + pad && x + w + pad > b.x);
+
+function pickWidth() {
+  const r = Math.random();
+  if (r < 0.17) return S.pitch * Math.ceil(rand(1, 3.5));          // stray lines
+  if (r < 0.74) return U * rand(0.035, 0.12);
+  return U * rand(0.12, 0.25);
+}
+
+function spawn(band, now) {
+  const w = pickWidth();
+  let x = null;
+  const normals = band.blocks.filter(b => !b.flash);
+  if (normals.length && Math.random() < 0.28) {                     // abut an existing block
+    const b = normals[(Math.random() * normals.length) | 0];
+    const cand = Math.random() < 0.5 ? b.x + b.w + (Math.random() < 0.5 ? 0 : S.pitch) : b.x - w;
+    if (!overlaps(band, cand, w)) x = cand;
+  }
+  for (let tries = 0; x === null && tries < 8; tries++) {
+    const cand = rand(-0.04 * PW, PW * 1.0);
+    if (!overlaps(band, cand, w, S.pitch * 3)) x = cand;
+  }
+  if (x === null) return;
+  const bright = Math.random() < 0.06 + 0.12 * P.I;
+  band.blocks.push(makeBlock(x, w, now, {
+    level: bright ? rand(0.84, 0.98) : rand(0.44, 0.70) * (0.8 + 0.28 * P.I),
+    life: rand(0.14, 1.7) * (1.35 - 0.85 * P.C),
+  }));
+}
+
+/* Lightning: a few blocks in each of the three tall bands flash together,
+   hold still ~2 s, then decay. Nothing else on the field flashes.       */
+let strikeUntil = 0, nextStrike = 4;
+function strike(now) {
+  for (const band of tall) {
+    const n = Math.random() < 0.55 ? 1 : 2;
+    for (let k = 0; k < n; k++) {
+      const w = U * rand(0.07, 0.24);
+      let x = rand(0.02 * PW, PW - w);
+      for (let t = 0; t < 6; t++) {
+        if (!band.blocks.some(b => b.flash && x < b.x + b.w + S.pitch * 6 && x + w + S.pitch * 6 > b.x)) break;
+        x = rand(0.02 * PW, PW - w);
+      }
+      band.blocks = band.blocks.filter(b => b.flash || !(x < b.x + b.w && x + w > b.x));
+      band.blocks.push(makeBlock(x, w, now, { flash: true, level: 1, hold: rand(1.8, 2.3), fadeT: rand(0.6, 0.9) }));
+    }
+  }
+  strikeUntil = now + 2.6;
+}
+
+function flashVis(b, age) {                 // strobe-in, hold, decay
+  if (age < 0.05) return 1.0;
+  if (age < 0.10) return 0.12;
+  if (age < 0.15) return 1.0;
+  if (age < 0.19) return 0.45;
+  if (age < b.hold) return 1.0;
+  const f = (age - b.hold) / b.fadeT;
+  return f >= 1 ? -1 : Math.pow(1 - f, 1.6);
+}
+
+function updateTall(band, now, dt) {
+  // churn
+  band.blocks = band.blocks.filter(b => b.flash ? flashVis(b, now - b.t0) >= 0 : now - b.t0 < b.life);
+  let cov = 0;
+  for (const b of band.blocks) if (!b.flash) cov += b.w;
+  cov /= PW;
+  const target = 0.10 + 0.30 * P.D;
+  const rate = 2 + 12 * P.C;
+  let n = rate * dt * (cov < target ? 1.6 : 0.25);
+  while (n > 0) { if (Math.random() < n) spawn(band, now); n -= 1; }
+
+  // glitch mutations: blocks jump or resize, texture re-rolls
+  for (const b of band.blocks) {
+    if (b.flash) continue;
+    if (Math.random() < P.C * 1.2 * dt) {
+      const nx = snap(b.x + S.pitch * Math.round(rand(-6, 6)));
+      const nw = Math.max(S.pitch, snap(b.w * rand(0.7, 1.3)));
+      const others = band.blocks.filter(o => o !== b);
+      if (!others.some(o => nx < o.x + o.w && nx + nw > o.x)) { b.x = nx; b.w = nw; }
+    }
+    if (Math.random() < (0.3 + 2.5 * P.C) * dt) b.tex++;
+  }
+
+  // horizontal tear (CRT sync slip)
+  if (band.tearT > 0) { band.tearT -= dt; if (band.tearT <= 0) band.tear = 0; }
+  else if (Math.random() < P.C * P.C * 0.9 * dt) {
+    band.tear = Math.round(rand(-14, 14) * DPR); band.tearT = rand(0.03, 0.09);
+  }
+}
+
+function drawTall(band, now) {
+  const { y0, y1, tear } = band;
+  const h = y1 - y0;
+  for (const b of band.blocks) {
+    const age = now - b.t0;
+    let m = b.flash ? flashVis(b, age) : (age < 0.035 ? 1.25 : 1);
+    if (m <= 0) continue;
+    const n = Math.max(1, Math.round(b.w / S.pitch));
+    for (let i = 0; i < n; i++) {
+      const x = b.x + i * S.pitch + tear;
+      if (x + S.line < 0 || x > PW) continue;
+      const r = hash(b.seed * 31 + b.tex, i);
+      let v;
+      if (b.flash) v = 1.13 * (0.94 + 0.06 * r);
+      else { v = b.level * (0.8 + 0.32 * r); if (r < 0.07) v *= 0.55; }
+      v *= m;
+      // tiny height irregularities: an odd stripe runs long or short
+      const r2 = hash(b.seed, i + 9973);
+      let yy = y0, hh = h;
+      if (r2 < 0.018)      hh += Math.round((3 + r2 * 400) * DPR);
+      else if (r2 > 0.985) { yy += Math.round((r2 - 0.985) * 600 * DPR); hh -= yy - y0; }
+      push(lutIdx(v), x, yy, S.line, hh);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ *  Dash bands: rows of tiny ticks, rewritten in glitchy spans
+ * ------------------------------------------------------------------ */
+function fillSpan(row, a, b) {
+  const cols = row.cols, n = cols.length;
+  let i = a;
+  while (i < b) {
+    const t = Math.random();
+    let len;
+    if (t < 0.24 + 0.22 * P.D) {                    // dense run
+      len = (4 + rand(55)) | 0;
+      const lv = rand(150, 255);
+      for (let k = 0; k < len && i + k < b; k++) cols[(i + k) % n] = lv * rand(0.85, 1);
+    } else if (t < 0.58 + 0.17 * P.D) {             // sparse run
+      len = (4 + rand(40)) | 0;
+      const p = rand(0.3, 0.7), lv = rand(140, 240);
+      for (let k = 0; k < len && i + k < b; k++) cols[(i + k) % n] = Math.random() < p ? lv : 0;
+    } else {                                         // gap
+      len = (2 + rand(45 * (1.35 - P.D))) | 0;
+      for (let k = 0; k < len && i + k < b; k++) cols[(i + k) % n] = 0;
+    }
+    i += len;
+  }
+}
+
+function updateDash(d, dt) {
+  for (const row of d.rows) {
+    const n = row.cols.length;
+    if (Math.random() < (1 + 7 * P.C) * dt) {                 // rewrite a span
+      const a = (Math.random() * n) | 0;
+      fillSpan(row, a, a + ((8 + rand(70)) | 0));
+    }
+    if (Math.random() < (0.04 + 0.35 * P.C) * dt) fillSpan(row, 0, n);   // whole row
+    if (Math.random() < 0.5 * P.C * dt) row.off = (row.off + Math.round(rand(-24, 24)) + n) % n;
+    if (Math.random() < 0.6 * dt) row.gainT = rand(0.62, 1);
+    row.gain += (row.gainT - row.gain) * Math.min(1, dt * 6);
+    if (row.jxT > 0) { row.jxT -= dt; if (row.jxT <= 0) row.jx = 0; }
+    else if (Math.random() < P.C * 0.5 * dt) { row.jx = Math.round(rand(-10, 10) * DPR); row.jxT = rand(0.04, 0.12); }
+  }
+}
+
+function drawDash(d) {
+  for (const row of d.rows) {
+    const n = row.cols.length;
+    for (let i = 0; i < n; i++) {
+      const c = row.cols[(i + row.off) % n];
+      if (!c) continue;
+      const x = (i - 1) * S.tPitch + row.jx;
+      const v = (0.38 + 0.55 * (c / 255)) * row.gain * (0.85 + 0.25 * P.I);
+      push(lutIdx(v), x, row.y, S.tW, S.tH);
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ *  Frame
+ * ------------------------------------------------------------------ */
+let glowOn = true, last = performance.now(), T = 0;
+
+function render(now, dt) {
+  // phosphor persistence: fade the previous frame instead of clearing
+  const a = 1 - Math.exp(-dt / 0.045);
+  sctx.globalCompositeOperation = 'source-over';
+  sctx.globalAlpha = 1;
+  sctx.fillStyle = `rgba(1,4,7,${a.toFixed(3)})`;
+  sctx.fillRect(0, 0, PW, PH);
+
+  for (const band of tall) drawTall(band, now);
+  for (const d of dash) drawDash(d);
+  flush(sctx);
+
+  // bottom band dissolves into the footer
+  const bb = tall[2];
+  const gr = sctx.createLinearGradient(0, bb.y0 + (bb.y1 - bb.y0) * 0.15, 0, bb.y1);
+  gr.addColorStop(0, 'rgba(1,4,7,0)');
+  gr.addColorStop(1, 'rgba(1,4,7,1)');
+  sctx.fillStyle = gr;
+  sctx.fillRect(0, bb.y0, PW, PH - bb.y0);
+
+  // composite
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+  ctx.drawImage(sc, 0, 0);
+
+  if (glowOn) {
+    let src = sc;
+    for (const l of glowLv) {
+      l.g.globalCompositeOperation = 'source-over';
+      l.g.imageSmoothingEnabled = true;
+      l.g.imageSmoothingQuality = 'high';
+      l.g.drawImage(src, 0, 0, l.c.width, l.c.height);
+      src = l.c;
+    }
+    // tint the halo toward electric blue (bars are teal, glow reads bluer)
+    for (const l of glowLv) {
+      l.g.globalCompositeOperation = 'multiply';
+      l.g.fillStyle = 'rgb(50,120,215)';
+      l.g.fillRect(0, 0, l.c.width, l.c.height);
+    }
+    const flashBoost = now < strikeUntil ? 0.35 : 0;
+    const gain = 0.7 + 0.4 * P.I + flashBoost;
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.imageSmoothingEnabled = true;
+    const weights = [0.0, 0.07, 0.2, 0.32, 0.42];
+    glowLv.forEach((l, i) => {
+      if (!weights[i]) return;
+      ctx.globalAlpha = clamp(weights[i] * gain, 0, 1);
+      ctx.drawImage(l.c, 0, 0, l.c.width, l.c.height, 0, 0, l.c.width * l.f, l.c.height * l.f);
+    });
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+  }
+}
+
+function frame(t) {
+  const dt = Math.min(0.05, Math.max(0.001, (t - last) / 1000));
+  last = t;
+  T += dt;
+  updateParams(T, dt);
+
+  if (T >= nextStrike) {
+    if (P.I > 0.2) strike(T);
+    nextStrike = T + rand(3.5, 9) / (0.45 + P.I);
+  }
+  for (const band of tall) updateTall(band, T, dt);
+  for (const d of dash) updateDash(d, dt);
+  render(T, dt);
+  hud(T);
+  requestAnimationFrame(frame);
+}
+
+/* ------------------------------------------------------------------ *
+ *  HUD + controls
+ * ------------------------------------------------------------------ */
+const $ = id => document.getElementById(id);
+let hudT = 0;
+function hud(t) {
+  $('bolt').classList.toggle('on', t < strikeUntil);
+  if (t - hudT < 0.09) return;
+  hudT = t;
+  for (const k of ['I', 'D', 'C']) {
+    $('v' + k).textContent = P[k].toFixed(2);
+    $('b' + k).style.width = (P[k] * 100).toFixed(1) + '%';
+    if (auto) { $('s' + k).value = P[k]; $('o' + k).textContent = P[k].toFixed(2); }
+  }
+  const lat = 37.5670 + 0.0213 * Math.sin(t * 0.013) + 0.004 * Math.sin(t * 0.07);
+  const lon = 126.9782 + 0.0317 * Math.sin(t * 0.009 + 1) + 0.004 * Math.sin(t * 0.05);
+  $('coords').textContent = `Lat: ${lat.toFixed(4)} Lon: ${lon.toFixed(4)}`;
+}
+
+function setAuto(v) {
+  auto = v;
+  $('tAuto').classList.toggle('on', v);
+  for (const k of ['I', 'D', 'C']) {
+    $('s' + k).disabled = v;
+    if (!v) { manual[k] = P[k]; $('s' + k).value = P[k]; }
+  }
+}
+for (const k of ['I', 'D', 'C']) {
+  $('s' + k).addEventListener('input', e => { manual[k] = +e.target.value; $('o' + k).textContent = manual[k].toFixed(2); });
+}
+$('gear').addEventListener('click', () => $('panel').classList.toggle('open'));
+$('tAuto').addEventListener('click', () => setAuto(!auto));
+$('tGlow').addEventListener('click', () => { glowOn = !glowOn; $('tGlow').classList.toggle('on', glowOn); });
+$('tScan').addEventListener('click', () => { const on = !document.body.classList.toggle('no-scan'); $('tScan').classList.toggle('on', on); });
+$('strike').addEventListener('click', () => strike(T));
+addEventListener('keydown', e => {
+  if (e.code === 'Space') { e.preventDefault(); strike(T); }
+  else if (e.key === 'h' || e.key === 'H') document.body.classList.toggle('hide-ui');
+  else if (e.key === 'a' || e.key === 'A') setAuto(!auto);
+});
+cv.addEventListener('pointerdown', () => strike(T));
+
+addEventListener('resize', resize);
+resize();
+setAuto(true);
+// pre-roll so the first frame is already populated
+for (let i = 0; i < 60; i++) { T += 1 / 60; updateParams(T, 1 / 60); for (const b of tall) updateTall(b, T, 1 / 60); }
+nextStrike = T + 1.2;
+requestAnimationFrame(t => { last = t; frame(t); });
+})();
+</script>
+</body>
+</html>
